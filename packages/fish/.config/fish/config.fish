@@ -89,6 +89,7 @@ abbr -a m make
 
 # My own shortcuts
 abbr -a an antigravity
+abbr -a lg lazygit
 
 # Git shortcuts
 abbr -a g git
