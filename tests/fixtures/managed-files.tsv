@@ -32,6 +32,7 @@ vim	.vim/autoload/dotfiles.vim
 nvim	.config/nvim/init.lua
 nvim	.config/nvim/lazy-lock.json
 nvim	.config/nvim/lua/dotfiles/clipboard.lua
+nvim	.config/nvim/lua/dotfiles/compat.lua
 vscode-macos	Library/Application Support/Code/User/keybindings.json
 vscode-macos	Library/Application Support/Code/User/settings.json
 vscode-macos	Library/Application Support/Code/User/snippets/c.json

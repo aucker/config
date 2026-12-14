@@ -199,9 +199,7 @@ vim.api.nvim_create_autocmd('BufWritePre', {
 -- highlight yanked text
 vim.api.nvim_create_autocmd('TextYankPost', {
 	pattern = '*',
-	callback = function()
-		vim.highlight.on_yank({ timeout = 500 })
-	end
+	callback = require('dotfiles.compat').highlight_yank,
 })
 -- Automatically create parent directories when saving a file
 vim.api.nvim_create_autocmd('BufWritePre', {
@@ -695,6 +693,7 @@ require("lazy").setup({
 				highlight = { enable = true },
 				indent = { enable = true },
 			})
+			require('dotfiles.compat').fix_treesitter_downcase()
 		end
 	},
 	-- LSP-based code-completion

@@ -183,6 +183,16 @@ class ClipboardTests(RuntimeFixture):
             subprocess.run(prefix + ['kill-server'], env=self.env, capture_output=True, timeout=10)
 
 
+class NeovimCompatibilityTests(RuntimeFixture):
+    def test_yank_highlight_and_treesitter_capture_lists(self):
+        script = ROOT / 'tests/test_runtime_nvim_compat.lua'
+        result = subprocess.run(['nvim', '--headless', '-u', 'NONE', '-i', 'NONE', '-n',
+                                 '-l', str(script)], env=self.env, capture_output=True,
+                                text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, '')
+
+
 class VimFormattingTests(RuntimeFixture):
     def vim_home(self):
         home = self.tmp / 'home'
