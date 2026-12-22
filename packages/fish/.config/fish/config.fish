@@ -20,7 +20,9 @@ if test "$os" = "Darwin"
         $HOME/Library/pnpm
 else if test "$os" = "Linux"
     # Linux specific
-    fish_add_path /home/linuxbrew/.linuxbrew/bin
+    if test -d /home/linuxbrew/.linuxbrew/bin
+        fish_add_path --global /home/linuxbrew/.linuxbrew/bin
+    end
     fish_add_path $HOME/.local/bin
     fish_add_path $HOME/.cargo/bin
     fish_add_path $HOME/go/bin
