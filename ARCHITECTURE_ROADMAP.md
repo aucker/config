@@ -196,6 +196,72 @@ by its ID when deciding what to work on next.
   - Add offline fixtures plus native Neovim/Vim and private-server tmux tests
     to the macOS/Linux CI matrix.
 
+## Nix pilot on Ubuntu
+
+See the [Ubuntu pilot handoff](docs/nix-handoff.md) for the latest checkpoint.
+
+Start on `amadeus`. Keep macOS on Homebrew during the trial and leave WSL and
+Windows unchanged. GNU Stow continues to manage shared dotfiles through
+`bin/dotfiles`. Home Manager manages CLI packages. Ubuntu keeps system services,
+drivers, and OS packages under apt.
+
+- [x] **NIX-01 — Establish the Ubuntu baseline (2026-12-22)**
+  - Verified Home Manager generation 2 on `aucker@amadeus`. All 14 tools resolve
+    through `home-manager-path`, the only entry in the user Nix profile.
+  - The working flake and lock file now live in `nix/`. Generation 1 was a bootstrap test with `hello`. Use generation 2
+    as the first full rollback target.
+
+- [x] **NIX-02 — Bring the working flake into this repository**
+  - [x] Stage the flake and lock file under `nix/`. Keep shared CLI tools in
+    `nix/packages.nix` and machine settings in `nix/hosts/amadeus.nix`.
+    Offline evaluation with the locked inputs matched generation 2 exactly.
+  - [x] Build and switch from the repository root. The build output matched
+    the active generation 2. Keep `~/.config/home-manager` as a fallback.
+
+    ```bash
+    home-manager build --flake ./nix#aucker@amadeus
+    home-manager switch --flake ./nix#aucker@amadeus
+    ```
+
+    Use the explicit flake for future switches. Stage new Nix modules before
+    building so the Git-backed flake includes them.
+
+- [ ] **NIX-03 — Test shared Fish settings on the server**
+  - [x] Use Ubuntu's GNU Stow as a bootstrap dependency. Deploy Fish alone
+    through `bin/dotfiles`. Keep proxy functions in the untracked host file
+    `~/.config/fish/local.fish`. All eight links passed the status check.
+  - [x] Check the interactive Ctrl-R binding, fzf path, Git completions,
+    and non-interactive loading of proxy functions.
+  - [ ] Keep an existing session open while checking a fresh SSH login and
+    actual history selection. Rerun `python3 -B tests/test_runtime_portability.py`
+    outside the sandbox to verify the private tmux socket.
+
+- [ ] **NIX-04 — Run the Ubuntu trial for at least four weeks**
+  - Record update time, download failures, disk usage, and shell issues over
+    two routine updates. Review lock-file changes and build before each switch.
+  - The current USTC archive URL rolls forward. Test a revision-addressed
+    nixpkgs source from a fresh environment without a warm source cache.
+    Confirm the locked revision can be fetched again. Test binary cache
+    availability separately.
+  - Rehearse rollback with a harmless package change. Use
+    `home-manager generations` to find the previous generation and run its
+    `activate` script. Restore the corresponding Git revision and lock file.
+    Keep a working fallback when testing garbage collection.
+  - Proceed only if a clean rebuild, both updates, rollback, and daily Fish
+    use succeed with acceptable network and disk costs. Otherwise record the
+    blocker here and keep macOS unchanged.
+
+- [ ] **NIX-05 — Decide whether to migrate macOS CLI tools**
+  - If the trial succeeds, inventory Homebrew formulae, casks, and services.
+    Save a Brewfile for recovery. Add a Darwin host matching the Mac's CPU
+    and reuse the tested package list with explicit platform exceptions.
+  - Start with a few standalone tools. Check executable paths, completions,
+    plugins, and dependent services before removing each redundant formula.
+    Defer the login shell until a fresh terminal works reliably.
+  - Aim to retain Homebrew for casks and their required dependencies. Document
+    any remaining formulae and restore affected tools from the Brewfile if
+    needed. Evaluate nix-darwin separately if system settings become a goal.
+
 ## Remaining scope
 
 The POSIX installation, package normalization, local-state separation, verification,

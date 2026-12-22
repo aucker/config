@@ -8,6 +8,8 @@ POSIX files are GNU Stow packages managed by `bin/dotfiles`; native Windows uses
 
 ## Start here
 
+For a fresh server, follow the [Ubuntu Server bootstrap guide](docs/ubuntu-server-bootstrap.md).
+
 Install Git, Bash, and GNU Stow first. On macOS with an existing Homebrew installation:
 
 ```bash
