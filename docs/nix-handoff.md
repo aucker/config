@@ -1,7 +1,7 @@
 # Ubuntu Nix pilot handoff
 
 Checkpoint on 2026-12-22 for `aucker@amadeus`. Resume at
-[NIX-03 in the roadmap](../ARCHITECTURE_ROADMAP.md#nix-pilot-on-ubuntu).
+[NIX-04 in the roadmap](../ARCHITECTURE_ROADMAP.md#nix-pilot-on-ubuntu).
 The migration is complete. Skip the old bootstrap and migration scripts.
 
 ## Working baseline
@@ -29,9 +29,11 @@ The migration is complete. Skip the old bootstrap and migration scripts.
 
 1. Confirm the same history search over a new SSH connection while the
    current session remains open. This also checks Bash handing off to Fish.
-2. Review the first lock-file update against the verified rollback baseline.
+2. After committing the source migration, run
+   `bash scripts/linux/preview-nix-update.sh` from the repository root.
+   Review the lock diff and closure comparison before applying an update.
 3. Continue NIX-04 through 2027-01-19 or later. Test two updates
-   and a fresh fetch of locked inputs. The USTC source archive changes over time.
+   and a fresh fetch of locked inputs.
    Keep macOS on Homebrew during the trial. Revisit CLI migration and keeping
    Homebrew for casks only after evaluating the results.
 
@@ -74,6 +76,7 @@ the Git revision and generation before attempting rollback.
 | Checkpoint | Date | Generation | Closure | Free space | Duration and issues |
 | --- | --- | --- | --- | --- | --- |
 | Baseline | 2026-12-22 | 2 | 1.1 GiB | 428 GiB | Initial channel download stalled. USTC worked. |
+| Source migration | 2026-12-22 | 4 | 1.1 GiB | — | GitHub revision `1e69be93f906` matched the active generation. No packages upgraded. |
 | Update 1 | Pending | | | | |
 | Update 2 | Pending | | | | |
 | Rollback and restore | 2026-12-22 | 2 → 3 → 4 | 1.1 GiB | 428 GiB | At `bb2f27c`, generation 3 ran Hello. Generation 4 matched generation 2 exactly. All 14 tools restored. |

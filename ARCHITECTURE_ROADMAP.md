@@ -241,10 +241,10 @@ drivers, and OS packages under apt.
   - [x] Record the [generation 2 baseline](docs/nix-handoff.md#trial-log).
   - Record update time, download failures, disk usage, and shell issues over
     two routine updates. Review lock-file changes and build before each switch.
-  - The current USTC archive URL rolls forward. Test a revision-addressed
-    nixpkgs source from a fresh environment without a warm source cache.
-    Confirm the locked revision can be fetched again. Test binary cache
-    availability separately.
+  - [x] Pin the upstream nixpkgs revision from the USTC archive. The build
+    matched generation 4 and all 14 executables. Keep USTC as a binary cache.
+  - [ ] Fetch the locked inputs in a clean environment and verify the build.
+    Test binary cache availability separately.
   - [x] Passed the [rollback rehearsal](docs/nix-handoff.md#rollback-rehearsal).
     Generation 4 restored generation 2’s store path and all 14 tools. Use
     `home-manager generations` to find the previous generation and run its

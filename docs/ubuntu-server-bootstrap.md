@@ -270,9 +270,10 @@ After verifying activation, remove the temporary build link with
 On amadeus, generation 2 supplied all 14 tools through `home-manager-path`.
 A fresh installation may begin at generation 1. The expected tools are
 declared in [packages.nix](../nix/packages.nix). Avoid installing duplicates
-with `nix profile add`. A moving source archive can disappear even if the
-lock file records its hash. Investigate a hash mismatch before changing the
-lock file. See the [Nix pilot roadmap](../ARCHITECTURE_ROADMAP.md#nix-pilot-on-ubuntu).
+with `nix profile add`. The repository tracks GitHub’s `nixpkgs-unstable`
+branch for explicit updates. Commit `nix/flake.lock` with `nix/flake.nix`
+to reproduce the exact revision. A fresh bootstrap needs access to the
+locked sources even when the USTC binary cache works. See the [Nix pilot roadmap](../ARCHITECTURE_ROADMAP.md#nix-pilot-on-ubuntu).
 
 ## 6. Deploy Fish and Git with Stow
 
