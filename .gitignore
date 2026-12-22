@@ -19,3 +19,6 @@ packages/zsh/.config/zsh/secrets.local.zsh
 # Local validation environment and Python bytecode
 .venv/
 __pycache__/
+
+# Nix build output at the repository root
+/result
