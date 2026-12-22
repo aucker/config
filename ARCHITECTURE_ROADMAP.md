@@ -232,18 +232,21 @@ drivers, and OS packages under apt.
     `~/.config/fish/local.fish`. All eight links passed the status check.
   - [x] Check the interactive Ctrl-R binding, fzf path, Git completions,
     and non-interactive loading of proxy functions.
-  - [ ] Keep an existing session open while checking a fresh SSH login and
-    actual history selection. Rerun `python3 -B tests/test_runtime_portability.py`
-    outside the sandbox to verify the private tmux socket.
+  - [x] Select and execute a test history entry through Ctrl-R and fzf in a
+    fresh local Fish login with isolated history.
+  - [x] All 13 runtime portability tests passed on the host, including tmux.
+  - [ ] Confirm Ctrl-R history selection in a second SSH login.
 
 - [ ] **NIX-04 — Run the Ubuntu trial for at least four weeks**
+  - [x] Record the [generation 2 baseline](docs/nix-handoff.md#trial-log).
   - Record update time, download failures, disk usage, and shell issues over
     two routine updates. Review lock-file changes and build before each switch.
   - The current USTC archive URL rolls forward. Test a revision-addressed
     nixpkgs source from a fresh environment without a warm source cache.
     Confirm the locked revision can be fetched again. Test binary cache
     availability separately.
-  - Rehearse rollback with a harmless package change. Use
+  - [x] Passed the [rollback rehearsal](docs/nix-handoff.md#rollback-rehearsal).
+    Generation 4 restored generation 2’s store path and all 14 tools. Use
     `home-manager generations` to find the previous generation and run its
     `activate` script. Restore the corresponding Git revision and lock file.
     Keep a working fallback when testing garbage collection.

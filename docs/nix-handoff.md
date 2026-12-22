@@ -14,18 +14,23 @@ The migration is complete. Skip the old bootstrap and migration scripts.
 - Ubuntu supplies Stow. All eight Fish links passed inspection. The private
   proxy functions live in `~/.config/fish/local.fish`. The original Fish file
   is backed up in `~/.local/state/fish-before-stow.RI7DRP/` on this host.
-- At handoff, five Nix files were staged. The roadmap and Fish edits were
-  unstaged and this note was new. Nothing was committed or pushed. Review
-  both diffs before saving a baseline. Exclude the generated `result` symlink.
+- Git baseline: `cbe02a0` contains the Nix configuration and `bb2f27c`
+  contains the [Ubuntu bootstrap guide](ubuntu-server-bootstrap.md).
+  Keep the generated `result` symlink out of commits.
+- On 2026-12-22, all 14 executable paths matched generation 2. Its Nix
+  closure was 1.1 GiB, including shared dependencies. The filesystem
+  containing the store had 428 GiB available. Stow verified all eight
+  Fish links and five Git links.
+- A fresh local Fish login in a pseudo-terminal selected and executed a
+  test command through Ctrl-R and fzf with isolated history. All 13 portability
+  tests passed on the host in 0.607 seconds, including the tmux test.
 
 ## Next session
 
-1. Check the state below. Keep one SSH session open while confirming Ctrl-R
-   selects an actual history entry in a fresh login. Skip if already verified.
-2. Run the portability suite on the host. The sandbox blocked the private
-   tmux socket. Fish secret loading passed. The separate Zsh test lacked Zsh.
-3. Record the baseline in Git before the first update. Continue NIX-04 for
-   at least four weeks, through 2027-01-19 or later. Test two updates, rollback,
+1. Confirm the same history search over a new SSH connection while the
+   current session remains open. This also checks Bash handing off to Fish.
+2. Review the first lock-file update against the verified rollback baseline.
+3. Continue NIX-04 through 2027-01-19 or later. Test two updates
    and a fresh fetch of locked inputs. The USTC source archive changes over time.
    Keep macOS on Homebrew during the trial. Revisit CLI migration and keeping
    Homebrew for casks only after evaluating the results.
@@ -35,9 +40,43 @@ cd ~/config
 git status --short
 home-manager generations
 nix profile list
-./bin/dotfiles status fish
+./bin/dotfiles status fish git
+nix path-info -Sh "$(readlink -f ~/.local/state/nix/profiles/home-manager)"
+df -h /nix/store
 python3 -B tests/test_runtime_portability.py
 ```
+
+## Rollback rehearsal
+
+Run on amadeus while no other profile changes are in progress.
+
+```bash
+cd ~/config
+bash scripts/linux/check-home-rollback.sh
+```
+
+The script first checks that the locked build matches the active generation.
+It adds Hello in a temporary copy, activates it, runs Hello, and restores the
+original store path on exit. It checks the 14 executable paths before, during
+and after the test. The checkout and lock file stay unchanged. A new generation
+number can point to the same restored store path.
+
+Record success only after seeing `Rollback verified. All 14 tools restored.`
+If interrupted before restoration, run the printed recovery command and
+check `home-manager generations`. The original generation contains all 14
+tools. Avoid selecting the old Hello-only bootstrap generation by number.
+
+## Trial log
+
+Use the same closure and filesystem measurements after each update. Record
+the Git revision and generation before attempting rollback.
+
+| Checkpoint | Date | Generation | Closure | Free space | Duration and issues |
+| --- | --- | --- | --- | --- | --- |
+| Baseline | 2026-12-22 | 2 | 1.1 GiB | 428 GiB | Initial channel download stalled. USTC worked. |
+| Update 1 | Pending | | | | |
+| Update 2 | Pending | | | | |
+| Rollback and restore | 2026-12-22 | 2 → 3 → 4 | 1.1 GiB | 428 GiB | At `bb2f27c`, generation 3 ran Hello. Generation 4 matched generation 2 exactly. All 14 tools restored. |
 
 ## Applying future package changes
 
