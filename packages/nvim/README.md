@@ -47,3 +47,17 @@ The [format validator](../../docs/validation.md#configuration-formats) compiles
 `init.lua` without executing its plugin bootstrap. Passing that check does not
 verify plugin or language-server runtime behavior.
 
+
+### Language servers
+
+Use Neovim 0.11.3 or newer. Mason's bin directory and PATH supply the
+executables. Python uses native `ruff server` when `ruff` is available.
+The old `ruff-lsp` is excluded from Mason auto-enable. Bash uses
+`bash-language-server`. Missing programs are skipped at startup.
+
+Rust uses Cargo's default features and runs Clippy on save. For an individual
+workspace, launch with `nvim --cmd "let g:rust_analyzer_features = 'all'"`
+or pass a list of feature names instead. Rust keeps semantic highlights.
+On save, the attached rust-analyzer formats synchronously. Without a formatting
+client the existing Rust plugin runs rustfmt if available. Manual `:RustFmt`
+is still available.

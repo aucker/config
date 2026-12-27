@@ -52,3 +52,17 @@ directories and fake credential backends.
 - Five Fish config tests and `bash tests/test-secret-loading.sh` passed.
   Offline fixtures verified argument and exit code forwarding, locked stores,
   inherited values, and no default token export to the parent shell.
+
+## 6. Language servers and Rust formatting
+
+- Migrated Python to native Ruff. Configure executables through PATH after
+  Mason initializes, skip missing tools and preserve other Mason integrations.
+  Left native hover and omnifunc setup to Neovim.
+- Corrected the Rust check-on-save type, kept Clippy, enabled Rust semantic
+  highlighting and made all-features analysis opt-in per session. See the
+  [Neovim guide](../packages/nvim/README.md#language-servers).
+- A one-line Rust fixture exposed a suppressed invalid range in the old save
+  path. Prefer the attached rust-analyzer formatter, with rust.vim as fallback.
+  A real offline Cargo fixture attached and saved without that error. The
+  offline tests cover optional server selection and all three formatter paths.
+  Ruff and bash-language-server were unavailable for live attachment tests.

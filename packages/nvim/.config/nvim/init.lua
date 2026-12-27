@@ -474,86 +474,55 @@ require("lazy").setup({
 	{
 		'neovim/nvim-lspconfig',
 		dependencies = {
+			'hrsh7th/cmp-nvim-lsp',
 			"williamboman/mason.nvim",
 			"williamboman/mason-lspconfig.nvim",
 		},
 		config = function()
-			-- Setup mason
-			require("mason").setup()
-			require("mason-lspconfig").setup()
-
-			-- Setup unified capabilities
+			require('mason').setup()
 			local capabilities = require('cmp_nvim_lsp').default_capabilities()
-
-			-- Define the servers to setup
-			local servers = { "rust_analyzer", "clangd", "bashls", "ruff_lsp", "lua_ls" }
-
-			-- Setup each server with unified capabilities
-			for _, server in ipairs(servers) do
-				local server_config = {
-					capabilities = capabilities,
-				}
-
-				-- Server-specific configurations
-				if server == "lua_ls" then
-					server_config.settings = {
+			local servers = {
+				rust_analyzer = {
+					cmd = { 'rust-analyzer' },
+					settings = {
+						['rust-analyzer'] = {
+							-- Use Cargo defaults unless this session needs extra features.
+							cargo = { features = vim.g.rust_analyzer_features },
+							checkOnSave = true,
+							check = { command = 'clippy' },
+							imports = { group = { enable = false } },
+							completion = { postfix = { enable = false } },
+						},
+					},
+				},
+				clangd = {
+					cmd = { 'clangd', '--background-index', '--pch-storage=memory', '--clang-tidy' },
+					filetypes = { 'c', 'cpp', 'cc', 'cuda', 'ino' },
+				},
+				bashls = { cmd = { 'bash-language-server', 'start' } },
+				ruff = { cmd = { 'ruff', 'server' } },
+				lua_ls = {
+					cmd = { 'lua-language-server' },
+					settings = {
 						Lua = {
-							diagnostics = { globals = { "vim" } }, -- avoid 'undefined global' warnings
+							diagnostics = { globals = { 'vim' } },
 							workspace = {
-								library = vim.api.nvim_get_runtime_file("", true),
+								library = vim.api.nvim_get_runtime_file('', true),
 								checkThirdParty = false,
 							},
-						}
-					}
-				elseif server == "clangd" then
-					server_config.cmd = {
-						"clangd",
-						"--background-index",
-						"--pch-storage=memory",
-						"--clang-tidy",
-					}
-					server_config.filetypes = { "c", "cpp", "cc", "cuda", "ino" }
-				elseif server == "rust_analyzer" then
-					server_config.cmd = { vim.fn.expand("~/.cargo/bin/rust-analyzer") }
-					server_config.settings = {
-						["rust-analyzer"] = {
-							cargo = {
-								features = "all",
-							},
-							checkOnSave = {
-								enable = true,
-							},
-							check = {
-								command = "clippy",
-							},
-							imports = {
-								group = {
-									enable = false,
-								},
-							},
-							completion = {
-								postfix = {
-									enable = false,
-								},
-							},
 						},
-					}
-				elseif server == "bashls" then
-					-- Only setup if bash-language-server is available
-					if vim.fn.executable('bash-language-server') ~= 1 then
-						goto continue
-					end
-				elseif server == "ruff_lsp" then
-					-- Only setup if ruff-lsp is available
-					if vim.fn.executable('ruff-lsp') ~= 1 then
-						goto continue
-					end
+					},
+				},
+			}
+			for name, config in pairs(servers) do
+				config.capabilities = capabilities
+				vim.lsp.config(name, config)
+				if vim.fn.executable(config.cmd[1]) == 1 then
+					vim.lsp.enable(name)
 				end
-
-				vim.lsp.config(server, server_config)
-				vim.lsp.enable(server)
-				::continue::
 			end
+			-- Keep newly installed Mason servers available without reviving ruff-lsp.
+			require('mason-lspconfig').setup({ automatic_enable = { exclude = { 'ruff_lsp' } } })
 
 			-- Global mappings.
 			-- See `:help vim.diagnostic.*` for documentation on any of the below functions
@@ -565,15 +534,8 @@ require("lazy").setup({
 			vim.api.nvim_create_autocmd('LspAttach', {
 				group = vim.api.nvim_create_augroup('UserLspConfig', { clear = true }),
 				callback = function(ev)
-					-- Enable completion triggered by <c-x><c-o>
-					vim.bo[ev.buf].omnifunc = 'v:lua.vim.lsp.omnifunc'
-
-					-- Buffer local mappings.
-					-- See `:help vim.lsp.*` for documentation on any of the below functions
-					-- local opts = { buffer = ev.buf }
 					vim.keymap.set('n', 'gD', vim.lsp.buf.declaration, { buffer = ev.buf, desc = 'Go to declaration' })
 					vim.keymap.set('n', 'gd', vim.lsp.buf.definition, { buffer = ev.buf, desc = 'Go to definition' })
-					vim.keymap.set('n', 'K', vim.lsp.buf.hover, { buffer = ev.buf, desc = 'Show hover info' })
 					vim.keymap.set('n', 'gi', vim.lsp.buf.implementation,
 						{ buffer = ev.buf, desc = 'Go to implementation' })
 					vim.keymap.set('n', '<C-k>', vim.lsp.buf.signature_help,
@@ -585,7 +547,6 @@ require("lazy").setup({
 					vim.keymap.set('n', '<leader>wl', function()
 						print(vim.inspect(vim.lsp.buf.list_workspace_folders()))
 					end, { buffer = ev.buf, desc = 'List workspace folders' })
-					--vim.keymap.set('n', '<space>D', vim.lsp.buf.type_definition, { buffer = ev.buf, desc = 'Go to type definition' })
 					vim.keymap.set('n', '<leader>r', vim.lsp.buf.rename, { buffer = ev.buf, desc = 'Rename symbol' })
 					vim.keymap.set({ 'n', 'v' }, '<leader>a', vim.lsp.buf.code_action,
 						{ buffer = ev.buf, desc = 'Code action' })
@@ -646,9 +607,14 @@ require("lazy").setup({
 						end, { buffer = ev.buf, desc = 'Toggle inlay hint peek mode (idle-only)' })
 					end
 
-					-- None of this semantics tokens business.
-					-- https://www.reddit.com/r/neovim/comments/143efmd/is_it_possible_to_disable_treesitter_completely/
-					client.server_capabilities.semanticTokensProvider = nil
+					-- Keep the existing colors elsewhere and allow Rust semantic highlights.
+					if client.name ~= 'rust_analyzer' then
+						if vim.lsp.semantic_tokens.enable then
+							vim.lsp.semantic_tokens.enable(false, { bufnr = ev.buf, client_id = client.id })
+						else
+							client.server_capabilities.semanticTokensProvider = nil
+						end
+					end
 				end,
 			})
 		end
@@ -761,10 +727,27 @@ require("lazy").setup({
 		'rust-lang/rust.vim',
 		ft = { "rust" },
 		config = function()
-			vim.g.rustfmt_autosave = 1
+			-- Use a single formatter. rust.vim still supplies :RustFmt and the fallback.
+			vim.g.rustfmt_autosave = 0
+			vim.api.nvim_create_autocmd('BufWritePre', {
+				group = rust_formatting,
+				pattern = '*.rs',
+				callback = function(ev)
+					local clients = vim.lsp.get_clients({
+						bufnr = ev.buf, name = 'rust_analyzer', method = 'textDocument/formatting',
+					})
+					if clients[1] then
+						vim.lsp.buf.format({ bufnr = ev.buf, id = clients[1].id, timeout_ms = 2000 })
+					elseif vim.fn.executable('rustfmt') == 1 then
+						vim.fn['rustfmt#Format']()
+					end
+				end,
+			})
 			vim.g.rustfmt_emit_files = 1
 			vim.g.rustfmt_fail_silently = 0
-			vim.g.rust_clip_command = 'pbcopy'
+			if vim.fn.executable('pbcopy') == 1 then
+				vim.g.rust_clip_command = 'pbcopy'
+			end
 		end
 	},
 	-- fish

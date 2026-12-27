@@ -22,3 +22,50 @@ assert(vim.fn.filereadable(target) == 1, 'save did not create parents')
 assert(plugins['RaafatTurki/hex.nvim'])
 plugins['itchyny/lightline.vim'].config()
 assert(vim.fn.LightlineFilename():match('file$'))
+
+-- Simulate a PATH with Ruff and rust-analyzer but no other language servers.
+local configs, enabled = {}, {}
+package.loaded.mason = { setup = function() end }
+package.loaded['mason-lspconfig'] = { setup = function(opts)
+    assert(vim.tbl_contains(opts.automatic_enable.exclude, 'ruff_lsp'))
+end }
+package.loaded.cmp_nvim_lsp = { default_capabilities = function() return {} end }
+vim.lsp.config = function(name, opts) configs[name] = opts end
+vim.lsp.enable = function(name) enabled[name] = true end
+vim.fn.executable = function(name)
+    return (name == 'ruff' or name == 'rust-analyzer') and 1 or 0
+end
+plugins['neovim/nvim-lspconfig'].config()
+assert(vim.deep_equal(enabled, { ruff = true, rust_analyzer = true }))
+assert(vim.deep_equal(configs.ruff.cmd, { 'ruff', 'server' }))
+local rust = configs.rust_analyzer.settings['rust-analyzer']
+assert(rust.checkOnSave == true and rust.check.command == 'clippy')
+assert(rust.cargo.features == nil)
+vim.g.rust_analyzer_features = 'all'
+plugins['neovim/nvim-lspconfig'].config()
+assert(configs.rust_analyzer.settings['rust-analyzer'].cargo.features == 'all')
+
+plugins['rust-lang/rust.vim'].config()
+assert(vim.g.rustfmt_autosave == 0)
+local get_clients = vim.lsp.get_clients
+local formatted, fallback = 0, 0
+local clients = { { id = 42 } }
+vim.lsp.get_clients = function(opts)
+    assert(opts.name == 'rust_analyzer' and opts.method == 'textDocument/formatting')
+    return clients
+end
+vim.lsp.buf.format = function(opts)
+    assert(opts.id == 42 and not opts.async)
+    formatted = formatted + 1
+end
+vim.fn['rustfmt#Format'] = function() fallback = fallback + 1 end
+local function save_rust()
+    vim.api.nvim_exec_autocmds('BufWritePre', { pattern = target .. '.rs' })
+end
+save_rust()
+clients = {}
+save_rust() -- no rustfmt available
+vim.fn.executable = function(name) return name == 'rustfmt' and 1 or 0 end
+save_rust()
+assert(formatted == 1 and fallback == 1)
+vim.lsp.get_clients = get_clients
