@@ -10,11 +10,6 @@ return {
 		'evanleck/vim-svelte',
 		ft = { "svelte" },
 	},
-	-- toml
-	{
-		'cespare/vim-toml',
-		ft = { "toml" },
-	},
 	-- yaml
 	{
 		"cuducos/yaml.nvim",

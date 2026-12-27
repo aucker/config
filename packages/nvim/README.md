@@ -67,3 +67,18 @@ or pass a list of feature names instead. Rust keeps semantic highlights.
 On save, the attached rust-analyzer formats synchronously. Without a formatting
 client the existing Rust plugin runs rustfmt if available. Manual `:RustFmt`
 is still available.
+
+### Treesitter compatibility
+
+The lockfile and plugin specification retain the legacy `master` implementation.
+Its parser installer, indent module and capture-list workaround belong together.
+A branch change alone would break startup. The [upstream migration
+instructions](https://github.com/nvim-treesitter/nvim-treesitter#quickstart)
+require Neovim 0.12+, the standalone tree-sitter CLI 0.26.1+, a C compiler,
+curl and tar. The runtime library alone cannot build parsers.
+
+When all hosts meet those requirements, migrate the installer and queries,
+enable native `vim.treesitter.start()` for supported filetypes and update
+indentation before dropping the legacy workaround. Verify Lua, Rust and
+Markdown injections and refresh the lockfile together. TOML uses the syntax
+and filetype support shipped with Neovim.

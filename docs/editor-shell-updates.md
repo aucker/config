@@ -75,3 +75,16 @@ directories and fake credential backends.
 - The offline startup test follows an individual symlink with a clean config
   directory. Verified startup with copies of the installed plugins and checked
   that file search, hex commands and clipboard helpers remain available.
+
+## 8. Syntax plugins and Treesitter compatibility
+
+- Removed the redundant TOML plugin and lock entry. Kept the Fish and
+  Markdown plugins for their extra editing behavior. Kept Lightline, cmp
+  and signature help to preserve the existing workflow.
+- Pinned Treesitter explicitly to the working legacy API. The standalone
+  CLI needed for the incompatible rewrite is absent. The [migration
+  notes](../packages/nvim/README.md#treesitter-compatibility) describe the
+  remaining work. No new system dependency was installed.
+- Checked the lockfile against plugin specs. A headless session with installed
+  plugin copies verified native TOML syntax and comments, Lua Treesitter
+  highlighting and indentation, and Rust attachment and format-on-save.

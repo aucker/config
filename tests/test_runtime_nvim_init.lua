@@ -21,6 +21,11 @@ local target = vim.fn.stdpath('data') .. '/sample dir/nested/file'
 vim.cmd('silent write ' .. vim.fn.fnameescape(target))
 assert(vim.fn.filereadable(target) == 1, 'save did not create parents')
 assert(plugins['RaafatTurki/hex.nvim'])
+local ts = plugins['nvim-treesitter/nvim-treesitter']
+local lock = vim.json.decode(table.concat(vim.fn.readfile(config .. '/lazy-lock.json'), '\n'))
+assert(ts.branch == lock['nvim-treesitter'].branch and ts.pin and not ts.lazy)
+assert(not plugins['cespare/vim-toml'] and not lock['vim-toml'])
+assert(#vim.api.nvim_get_runtime_file('syntax/toml.vim', false) > 0)
 plugins['itchyny/lightline.vim'].config()
 assert(vim.fn.LightlineFilename():match('file$'))
 

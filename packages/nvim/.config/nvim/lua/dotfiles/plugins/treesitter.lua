@@ -1,7 +1,10 @@
 return {
-	-- treesitter
 	{
 		"nvim-treesitter/nvim-treesitter",
+		-- main requires a separate tree-sitter CLI and a different setup API.
+		branch = 'master',
+		pin = true,
+		lazy = false,
 		build = ":TSUpdate",
 		config = function()
 			require("nvim-treesitter.configs").setup({
