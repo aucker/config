@@ -49,6 +49,45 @@ class FishConfigTests(RuntimeFixture):
         self.env.pop('ANTHROPIC_AUTH_TOKEN', None)
         self.config = ROOT / 'packages/fish/.config/fish'
 
+    def test_noninteractive_environment_and_interactive_shortcuts(self):
+        self.tool('uname', 'echo Linux')
+        self.tool('zoxide', 'echo "echo zoxide-loaded"')
+        body = """
+            function dotfiles_load_secret; return 1; end
+            source "$argv[2]/config.fish"
+            echo "$EDITOR"
+            if abbr -q gah
+                abbr --show | string match '*gah *'
+            end
+        """
+        self.assertEqual(self.fish(body, self.config), 'nvim\n')
+        # In a non-tty CI session exercise the interactive guard without starting tmux.
+        result = subprocess.run([shutil.which('fish'), '-N', '-i', '-c', body, '', str(self.config)],
+                                env=self.env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('zoxide-loaded', result.stdout)
+        self.assertIn('git pull --rebase --autostash', result.stdout)
+
+    def test_prompt_reports_failures_and_slow_commands(self):
+        self.tool('date', 'echo 12:34')
+        output = self.fish("""
+            source "$argv[2]/functions/fish_prompt.fish"
+            set -g USER tester
+            function fish_git_prompt; echo ' (test)'; end
+            function set_color; end
+            set CMD_DURATION 2300
+            false
+            fish_prompt
+            echo
+            set CMD_DURATION 1
+            true
+            fish_prompt
+        """, self.config)
+        slow, fast = output.splitlines()
+        self.assertIn('[12:34] tester:', slow)
+        self.assertIn('(test) ✗ 1 2.3s |', slow)
+        self.assertTrue(fast.endswith('(test) | '))
+
     def test_bindings_with_and_without_fzf(self):
         body = r"""
             source "$argv[2]/functions/fish_user_key_bindings.fish"

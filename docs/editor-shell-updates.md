@@ -23,3 +23,13 @@ directories and fake credential backends.
 - Ran the Neovim compatibility tests including a nested save, duplicate plugin
   detection and Lightline filename resolution. Opened a Lua file headlessly
   with a temporary copy of the installed plugins on Neovim 0.13.
+
+## 3. Fish startup and prompt
+
+- Skip shortcuts, prompt configuration and navigation integrations in scripts.
+  Keep global PATH changes session-local on Linux. Check for tmux before
+  launching it and use Autojump only as a fallback for Zoxide.
+- The prompt uses your login name, Fish's path builtin and public Git prompt.
+  It shows nonzero exit codes and duration for commands taking at least 2 s.
+- All three Fish config tests passed, covering interactive and non-interactive
+  startup, Git shortcuts, optional tools, failure status and timing.

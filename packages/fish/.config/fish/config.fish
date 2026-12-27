@@ -23,9 +23,9 @@ else if test "$os" = "Linux"
     if test -d /home/linuxbrew/.linuxbrew/bin
         fish_add_path --global /home/linuxbrew/.linuxbrew/bin
     end
-    fish_add_path $HOME/.local/bin
-    fish_add_path $HOME/.cargo/bin
-    fish_add_path $HOME/go/bin
+    fish_add_path --global $HOME/.local/bin
+    fish_add_path --global $HOME/.cargo/bin
+    fish_add_path --global $HOME/go/bin
 end
 
 # Per-host paths and environment values belong in this untracked file. Start
@@ -67,12 +67,14 @@ end
 # Missing or locked stores are allowed; an inherited token is preserved.
 dotfiles_load_secret ANTHROPIC_AUTH_TOKEN keychain codex-deepseek-anthropic-token; or true
 
-# Stop using mirror
-# set -x HOMEBREW_NO_AUTO_UPDATE 1
-# set -x HOMEBREW_BREW_GIT_REMOTE https://mirrors.tuna.tsinghua.edu.cn/git/homebrew/brew.git
-# set -x HOMEBREW_CORE_GIT_REMOTE https://mirrors.tuna.tsinghua.edu.cn/git/homebrew/homebrew-core.git
-# set -x HOMEBREW_CASK_GIT_REMOTE https://mirrors.tuna.tsinghua.edu.cn/git/homebrew/homebrew-cask.git
-# set -x HOMEBREW_BOTTLE_DOMAIN https://mirrors.tuna.tsinghua.edu.cn/homebrew-bottles
+# Keep environment variables available to scripts, and skip the interactive UI.
+status is-interactive; or return
+
+if string match -qr '^(xterm-kitty|alacritty|xterm-ghostty)$' -- "$TERM"
+    if not set -q TMUX; and command -q tmux
+        exec tmux
+    end
+end
 
 # =============================================================================
 # ABBREVIATIONS
@@ -114,7 +116,7 @@ abbr -a kl 'keybase chat list'
 # =============================================================================
 
 # Better ls with eza if available
-if command -v eza &>/dev/null
+if command -q eza
     abbr -a l 'eza'
     abbr -a ls 'eza'
     abbr -a ll 'eza -l'
@@ -126,50 +128,13 @@ else
 end
 
 # =============================================================================
-# INTERACTIVE SHELL CONFIGURATION
+# DIRECTORY NAVIGATION
 # =============================================================================
 
-# Check if interactive
-if status --is-interactive
-#    # Base16 theme support
-#    if test -d ~/dev/others/base16/templates/fish-shell
-#        set fish_function_path $fish_function_path ~/dev/others/base16/templates/fish-shell/functions
-#        builtin source ~/dev/others/base16/templates/fish-shell/conf.d/base16.fish
-#    end
-
-    # Determine terminal
-    set terminal (echo $TERM)
-
-    # Check if terminal is Kitty or Alacritty
-    if string match -q -r '(xterm-kitty|alacritty|xterm-ghostty)' -- $terminal
-        if not set -q TMUX
-            exec tmux
-        end
-    end
-#
-#    # Auto-start tmux (except in tmux or linux terminal)
-#    switch $TERM
-#        case 'linux'
-#            # Skip tmux in linux console
-#        case '*'
-#            if not set -q TMUX
-#                exec tmux
-#            end
-#    end
-end
-
-# =============================================================================
-# EXTERNAL TOOL INTEGRATION
-# =============================================================================
-
-# Autojump integration
-if test -f /usr/share/autojump/autojump.fish
-    source /usr/share/autojump/autojump.fish
-end
-
-# Zoxide integration (better cd)
-if command -v zoxide &>/dev/null
+if command -q zoxide
     zoxide init fish | source
+else if test -f /usr/share/autojump/autojump.fish
+    source /usr/share/autojump/autojump.fish
 end
 
 # =============================================================================
@@ -177,10 +142,10 @@ end
 # =============================================================================
 
 # Git prompt settings
-set __fish_git_prompt_showuntrackedfiles 'yes'
-set __fish_git_prompt_showdirtystate 'yes'
-set __fish_git_prompt_showstashstate ''
-set __fish_git_prompt_showupstream 'none'
+set -g __fish_git_prompt_showuntrackedfiles 'yes'
+set -g __fish_git_prompt_showdirtystate 'yes'
+set -g __fish_git_prompt_showstashstate ''
+set -g __fish_git_prompt_showupstream 'none'
 set -g fish_prompt_pwd_dir_length 3
 
 # =============================================================================
