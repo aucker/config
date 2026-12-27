@@ -5,9 +5,15 @@
 packages/nvim/
 ├── .config/
 │   └── nvim/
-│       ├── init.lua          # Main configuration file
-│       ├── lazy-lock.json    # Plugin lockfile
-│       └── lua/dotfiles/clipboard.lua # Native clipboard-provider mappings
+│       ├── init.lua             # Leader, module loading and lazy.nvim bootstrap
+├── lazy-lock.json       # Plugin revisions
+└── lua/dotfiles/
+    ├── options.lua
+    ├── keymaps.lua
+    ├── autocmds.lua
+    ├── clipboard.lua
+    ├── compat.lua
+    └── plugins/         # UI, editor, Git, LSP, completion, Treesitter, languages
 ```
 
 ### Plugin Installation

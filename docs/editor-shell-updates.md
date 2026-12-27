@@ -66,3 +66,12 @@ directories and fake credential backends.
   A real offline Cargo fixture attached and saved without that error. The
   offline tests cover optional server selection and all three formatter paths.
   Ruff and bash-language-server were unavailable for live attachment tests.
+
+## 7. Split Neovim into modules
+
+- Reduced `init.lua` to leader setup, module discovery, plugin bootstrap and
+  loading. Separated options, mappings, autocommands and seven plugin groups.
+  The bootstrap reports a failed clone directly.
+- The offline startup test follows an individual symlink with a clean config
+  directory. Verified startup with copies of the installed plugins and checked
+  that file search, hex commands and clipboard helpers remain available.

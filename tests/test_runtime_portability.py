@@ -311,6 +311,7 @@ class NeovimCompatibilityTests(RuntimeFixture):
         self.run_lua('test_runtime_nvim_init.lua')
 
     def run_lua(self, name):
+        self.env['XDG_CONFIG_HOME'] = str(self.tmp / 'config')
         script = ROOT / 'tests' / name
         result = subprocess.run(['nvim', '--headless', '-u', 'NONE', '-i', 'NONE', '-n',
                                  '-l', str(script)], env=self.env, capture_output=True,

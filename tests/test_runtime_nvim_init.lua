@@ -1,7 +1,7 @@
 -- Exercise the real config without cloning or executing third-party plugins.
 if vim.fn.has('nvim-0.11') == 0 then return end
 local config = vim.env.DOTFILES_TEST_REPO .. '/packages/nvim/.config/nvim'
-vim.opt.rtp:prepend(config)
+local link = vim.fn.stdpath('data') .. '/init.lua'
 vim.fn.mkdir(vim.fn.stdpath('data') .. '/lazy/lazy.nvim', 'p')
 local plugins = {}
 package.loaded.lazy = {
@@ -14,7 +14,8 @@ package.loaded.lazy = {
 }
 
 local before = #vim.api.nvim_get_autocmds({ event = 'BufWritePre' })
-dofile(config .. '/init.lua')
+assert(vim.uv.fs_symlink(config .. '/init.lua', link))
+dofile(link)
 assert(#vim.api.nvim_get_autocmds({ event = 'BufWritePre' }) == before + 1)
 local target = vim.fn.stdpath('data') .. '/sample dir/nested/file'
 vim.cmd('silent write ' .. vim.fn.fnameescape(target))
