@@ -70,8 +70,7 @@ set -x CLAUDE_CODE_EFFORT_LEVEL max
 if test -r "$__fish_config_dir/secrets.local.fish"
     source "$__fish_config_dir/secrets.local.fish"
 end
-# Missing or locked stores are allowed; an inherited token is preserved.
-dotfiles_load_secret ANTHROPIC_AUTH_TOKEN keychain codex-deepseek-anthropic-token; or true
+# The claude function loads the default Keychain item only on demand.
 
 # Keep environment variables available to scripts, and skip the interactive UI.
 status is-interactive; or return

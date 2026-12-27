@@ -43,3 +43,12 @@ directories and fake credential backends.
 - Checked syntax for all Fish files. Four Fish config tests passed, including
   a symlinked config, paths with spaces, literal shell punctuation, invalid
   countdown input and failed commands.
+
+## 5. On-demand Fish credential lookup
+
+- The default Keychain lookup runs only for `claude`, isolated in a child
+  process. Inherited tokens and explicit local mappings still take precedence.
+  See [secret loading](secrets.md) for programs that bypass Fish functions.
+- Five Fish config tests and `bash tests/test-secret-loading.sh` passed.
+  Offline fixtures verified argument and exit code forwarding, locked stores,
+  inherited values, and no default token export to the parent shell.

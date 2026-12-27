@@ -59,7 +59,6 @@ class FishConfigTests(RuntimeFixture):
         root = self.tmp / 'work tree'
         root.mkdir()
         output = self.fish(r"""
-            function dotfiles_load_secret; return 1; end
             source "$argv[2]"
             set -gx TOP "$argv[3]"
             d; or exit 1
@@ -73,11 +72,42 @@ class FishConfigTests(RuntimeFixture):
         """, link, root)
         self.assertEqual(output, f'{root}\n<--option>\n<one two>\n<x; echo unexpected>\n')
 
+    def test_claude_scopes_default_lookup_to_child(self):
+        self.tool('uname', 'echo Linux')
+        self.tool('security', """
+            echo lookup >> "$HOME/lookups"
+            [ "$5" = codex-deepseek-anthropic-token ] || exit 2
+            echo fixture
+            [ "$MODE" != locked ]
+        """)
+        self.tool('claude', """
+            [ "$#" = 2 ] && [ "$1" = --model ] && [ "$2" = "two words" ] || exit 2
+            [ "$ANTHROPIC_AUTH_TOKEN" = "$EXPECTED" ] || exit 3
+            exit 17
+        """)
+        result = self.fish("""
+            source "$argv[2]/config.fish"
+            test ! -e "$HOME/lookups"; or exit 4
+            set -gx EXPECTED fixture
+            claude --model 'two words'
+            test $status -eq 17; or exit 5
+            set -q ANTHROPIC_AUTH_TOKEN; and exit 6
+            set -gx MODE locked
+            set -gx EXPECTED ''
+            claude --model 'two words'
+            test $status -eq 17; or exit 7
+            set -gx ANTHROPIC_AUTH_TOKEN inherited
+            set -gx EXPECTED inherited
+            claude --model 'two words'
+            test $status -eq 17; or exit 8
+        """, self.config)
+        self.assertEqual(result, '')
+        self.assertEqual((self.tmp / 'lookups').read_text(), 'lookup\nlookup\n')
+
     def test_noninteractive_environment_and_interactive_shortcuts(self):
         self.tool('uname', 'echo Linux')
         self.tool('zoxide', 'echo "echo zoxide-loaded"')
         body = """
-            function dotfiles_load_secret; return 1; end
             source "$argv[2]/config.fish"
             echo "$EDITOR"
             if abbr -q gah

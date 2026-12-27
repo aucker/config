@@ -18,7 +18,13 @@ uses the first line of an entry, allowing notes on subsequent lines.
 
 ## Current Mac
 
-`ANTHROPIC_AUTH_TOKEN` loads automatically from the Keychain generic-password
+Fish looks up `ANTHROPIC_AUTH_TOKEN` when you run `claude`. The default lookup
+runs in a child shell that replaces itself with the CLI, so the token stays
+out of the parent shell. `command claude` and external scripts bypass the
+function. To export the token to other programs, use an explicit mapping
+in `secrets.local.fish`. Inherited values and local mappings take precedence.
+
+Zsh continues to load the token at startup. Both shells use the Keychain
 item with service `codex-deepseek-anthropic-token` and account matching `$USER`.
 The previous plaintext `.git/config` fallback has been removed after verifying
 that Keychain holds the same value. The token itself was not rotated.
