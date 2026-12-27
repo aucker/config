@@ -76,7 +76,8 @@ vim.opt.colorcolumn = '80'
 local rust_formatting = vim.api.nvim_create_augroup('rust_formatting', { clear = true })
 vim.api.nvim_create_autocmd('Filetype', {
 	pattern = 'rust',
-	command = 'set colorcolumn=100'
+	group = rust_formatting,
+	command = 'setlocal colorcolumn=100'
 })
 -- show more hidden characters
 -- also, show tabs nicer (like VSCode/Zed)
@@ -94,7 +95,10 @@ vim.opt.listchars = {
 vim.opt.clipboard = "unnamedplus"
 
 -- Integrate python in nvim
-vim.g.python3_host_prog = vim.fn.expand("~/.venvs/nvim/bin/python")
+local python = vim.fn.expand('~/.venvs/nvim/bin/python')
+if vim.fn.executable(python) == 1 then
+    vim.g.python3_host_prog = python
+end
 
 -------------------------------------------------------------------------------
 --
@@ -185,17 +189,6 @@ vim.diagnostic.config({ virtual_text = true, virtual_lines = false })
 -- autocommands
 --
 -------------------------------------------------------------------------------
--- Automatically create parent directories when saving a file
-vim.api.nvim_create_autocmd('BufWritePre', {
-    pattern = '*',
-    callback = function(event)
-        if event.match:match('^%w+://') then
-            return
-        end
-        local file = vim.loop.fs_realpath(event.match) or event.match
-        vim.fn.mkdir(vim.fn.fnamemodify(file, ':h'), 'p')
-    end,
-})
 -- highlight yanked text
 vim.api.nvim_create_autocmd('TextYankPost', {
 	pattern = '*',
@@ -208,7 +201,7 @@ vim.api.nvim_create_autocmd('BufWritePre', {
         if event.match:match('^%w+://') then
             return
         end
-        local file = vim.loop.fs_realpath(event.match) or event.match
+        local file = vim.uv.fs_realpath(event.match) or event.match
         vim.fn.mkdir(vim.fn.fnamemodify(file, ':h'), 'p')
     end,
 })
@@ -241,17 +234,6 @@ vim.api.nvim_create_autocmd('BufRead', {
 		vim.opt_local.readonly = true
 	end
 })
--- leave paste mode when leaving insert mode (if it was on)
-local paste_mode = vim.api.nvim_create_augroup('paste_mode', { clear = true })
-vim.api.nvim_create_autocmd('InsertLeave', {
-	pattern = '*',
-	group = paste_mode,
-	callback = function()
-		vim.opt.paste = false
-	end
-})
--- help filetype detection (add as needed)
---vim.api.nvim_create_autocmd('BufRead', { pattern = '*.ext', command = 'set filetype=someft' })
 -- correctly classify mutt buffers
 local email = vim.api.nvim_create_augroup('email', { clear = true })
 vim.api.nvim_create_autocmd({ 'BufNewFile', 'BufRead' }, {
@@ -291,8 +273,7 @@ vim.api.nvim_create_autocmd('Filetype', {
 -- first, grab the manager
 -- https://github.com/folke/lazy.nvim
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-local uv = vim.uv or vim.loop -- compatibility with older Neovim versions
-if not uv.fs_stat(lazypath) then
+if not vim.uv.fs_stat(lazypath) then
 	vim.fn.system({
 		"git",
 		"clone",
@@ -353,14 +334,7 @@ require("lazy").setup({
 			-- call Base16hi("CocHintSign", g:base16_gui03, "", g:base16_cterm03, "", "", "")
 		end
 	},
-    -- HexDump
-    {
-        'RaafatTurki/hex.nvim',
-        config = function()
-            require('hex').setup()
-        end
-    },
-	-- nice bar at the bottom
+	-- Status line
 	{
 		'itchyny/lightline.vim',
 		lazy = false, -- also load at start since it's UI
@@ -370,7 +344,7 @@ require("lazy").setup({
 			vim.g.lightline = {
 				active = {
 					left = {
-						{ 'mode',     'paste' },
+						{ 'mode' },
 						{ 'readonly', 'filename', 'modified' }
 					},
 					right = {
@@ -392,14 +366,11 @@ require("lazy").setup({
 			end
 
 			-- https://github.com/itchyny/lightline.vim/issues/657
-			vim.api.nvim_exec(
-				[[
+			vim.cmd([[
 				function! g:LightlineFilename()
 					return v:lua.LightlineFilenameInLua()
 				endfunction
-				]],
-				true
-			)
+				]])
 		end
 	},
 	-- quick navigation
@@ -481,9 +452,9 @@ require("lazy").setup({
 			--   https://github.com/jonhoo/proximity-sort
 			--
 			-- to prefer files closer to the current file.
-			function list_cmd()
-				local base = vim.fn.fnamemodify(vim.fn.expand('%'), ':h:.:S')
-				if base == '.' then
+			local function list_cmd()
+				local base = vim.fn.fnamemodify(vim.fn.expand('%'), ':h:.')
+				if base == '.' or vim.fn.executable('proximity-sort') == 0 then
 					-- if there is no current file,
 					-- proximity-sort can't do its thing
 					return 'fd --hidden --type file --follow'
@@ -587,8 +558,6 @@ require("lazy").setup({
 			-- Global mappings.
 			-- See `:help vim.diagnostic.*` for documentation on any of the below functions
 			vim.keymap.set('n', '<leader>e', vim.diagnostic.open_float, { desc = 'Open diagnostic float' })
-			vim.keymap.set('n', '[d', vim.diagnostic.goto_prev, { desc = 'Go to previous diagnostic' })
-			vim.keymap.set('n', ']d', vim.diagnostic.goto_next, { desc = 'Go to next diagnostic' })
 			vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Set diagnostic loclist' })
 
 			-- Use LspAttach autocommand to only map the following keys
@@ -630,6 +599,7 @@ require("lazy").setup({
 					-- Inlay hints: start disabled, toggle with <leader>i
 					-- Use CursorHold to show hints only when cursor is idle,
 					-- and hide them when moving, to reduce visual noise.
+					if not client then return end
 					if client.server_capabilities.inlayHintProvider then
 						-- Start with hints OFF by default (less noise)
 						vim.lsp.inlay_hint.enable(false, { bufnr = ev.buf })
@@ -648,20 +618,21 @@ require("lazy").setup({
 						-- "Peek" mode: show hints on CursorHold, hide on move
 						-- Bind <leader>I (capital i) to enable peek mode for this buffer
 						local peek_mode = false
+						local buf_key = vim.fn.has('nvim-0.13') == 1 and 'buf' or 'buffer'
 						local peek_group = vim.api.nvim_create_augroup('InlayHintPeek_' .. ev.buf, { clear = true })
 						vim.keymap.set('n', '<leader>I', function()
 							peek_mode = not peek_mode
 							if peek_mode then
 								vim.notify('Inlay hint PEEK mode ON (shows on idle)', vim.log.levels.INFO)
 								vim.api.nvim_create_autocmd('CursorHold', {
-									buffer = ev.buf,
+									[buf_key] = ev.buf,
 									group = peek_group,
 									callback = function()
 										vim.lsp.inlay_hint.enable(true, { bufnr = ev.buf })
 									end,
 								})
 								vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'InsertEnter' }, {
-									buffer = ev.buf,
+									[buf_key] = ev.buf,
 									group = peek_group,
 									callback = function()
 										vim.lsp.inlay_hint.enable(false, { bufnr = ev.buf })
@@ -669,7 +640,7 @@ require("lazy").setup({
 								})
 							else
 								vim.notify('Inlay hint PEEK mode OFF', vim.log.levels.INFO)
-								vim.api.nvim_clear_autocmds({ group = peek_group, buffer = ev.buf })
+								vim.api.nvim_clear_autocmds({ group = peek_group, [buf_key] = ev.buf })
 								vim.lsp.inlay_hint.enable(false, { bufnr = ev.buf })
 							end
 						end, { buffer = ev.buf, desc = 'Toggle inlay hint peek mode (idle-only)' })
@@ -731,6 +702,7 @@ require("lazy").setup({
 					{ name = 'nvim_lsp' },
 				}, {
 					{ name = 'path' },
+					{ name = 'buffer', keyword_length = 3 },
 				}),
 				experimental = {
 					ghost_text = true,
@@ -822,10 +794,9 @@ require("lazy").setup({
 	-- Hex Editor
 	{
 		'RaafatTurki/hex.nvim',
-		lazy = false,
-		config = function()
-			require("hex").setup()
-		end
+		event = 'BufReadPre', -- detect binary files before reading them
+		cmd = { 'HexDump', 'HexAssemble', 'HexToggle' },
+		opts = {},
 	},
 })
 

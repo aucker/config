@@ -212,7 +212,13 @@ class ClipboardTests(RuntimeFixture):
 
 class NeovimCompatibilityTests(RuntimeFixture):
     def test_yank_highlight_and_treesitter_capture_lists(self):
-        script = ROOT / 'tests/test_runtime_nvim_compat.lua'
+        self.run_lua('test_runtime_nvim_compat.lua')
+
+    def test_editor_startup_without_plugin_downloads(self):
+        self.run_lua('test_runtime_nvim_init.lua')
+
+    def run_lua(self, name):
+        script = ROOT / 'tests' / name
         result = subprocess.run(['nvim', '--headless', '-u', 'NONE', '-i', 'NONE', '-n',
                                  '-l', str(script)], env=self.env, capture_output=True,
                                 text=True, timeout=15)
