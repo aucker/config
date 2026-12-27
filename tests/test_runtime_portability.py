@@ -41,6 +41,33 @@ class RuntimeFixture(unittest.TestCase):
         return result.stdout
 
 
+class FishConfigTests(RuntimeFixture):
+    def setUp(self):
+        super().setUp()
+        self.env.update(HOME=str(self.tmp), XDG_CONFIG_HOME=str(self.tmp / 'config'),
+                        PATH=str(self.bin), TMUX='fixture')
+        self.env.pop('ANTHROPIC_AUTH_TOKEN', None)
+        self.config = ROOT / 'packages/fish/.config/fish'
+
+    def test_bindings_with_and_without_fzf(self):
+        body = r"""
+            source "$argv[2]/functions/fish_user_key_bindings.fish"
+            bind \cr history-pager
+            fish_user_key_bindings
+            bind \cr
+            bind \cz
+        """
+        for mode in ('missing', 'legacy', 'modern'):
+            with self.subTest(mode=mode):
+                if mode == 'legacy':
+                    self.tool('fzf', 'echo "unknown flag" >&2; exit 1')
+                if mode == 'modern':
+                    self.tool('fzf', r"""[ "$1" = --fish ] && printf '%s\n' 'bind \cr fzf-history-widget'""")
+                output = self.fish(body, self.config)
+                self.assertIn('fzf-history-widget' if mode == 'modern' else 'history-pager', output)
+                self.assertIn('fg &>/dev/null', output)
+
+
 class GreetingTests(RuntimeFixture):
     def test_linux_memory_available_fallback_and_missing_data(self):
         meminfo = self.tmp / 'meminfo'

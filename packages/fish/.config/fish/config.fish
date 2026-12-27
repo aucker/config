@@ -97,7 +97,7 @@ abbr -a lg lazygit
 abbr -a g git
 abbr -a gc 'git checkout'
 abbr -a ga 'git add -p'
-abbr -a gah 'git stash; and git pull --rebase; and git stash pop'
+abbr -a gah 'git pull --rebase --autostash'
 abbr -a pr 'gh pr create -t (git show -s --format=%s HEAD) -b (git show -s --format=%B HEAD | tail -n+3)'
 
 # AWS shortcuts
@@ -182,15 +182,6 @@ set __fish_git_prompt_showdirtystate 'yes'
 set __fish_git_prompt_showstashstate ''
 set __fish_git_prompt_showupstream 'none'
 set -g fish_prompt_pwd_dir_length 3
-
-# =============================================================================
-# KEY BINDINGS
-# =============================================================================
-
-function fzf_history --description "Search command history with fzf"
-    history | fzf | read -l line
-    and commandline $line
-end
 
 # =============================================================================
 # CUSTOM FUNCTIONS
