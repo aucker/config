@@ -49,6 +49,30 @@ class FishConfigTests(RuntimeFixture):
         self.env.pop('ANTHROPIC_AUTH_TOKEN', None)
         self.config = ROOT / 'packages/fish/.config/fish'
 
+    def test_autoload_helpers_from_symlink_and_preserve_arguments(self):
+        self.tool('uname', 'echo Linux')
+        self.tool('git', """[ "$*" = "rev-parse --show-toplevel" ] || exit 2
+            [ -n "$TOP" ] || exit 1
+            echo "$TOP" """)
+        link = self.tmp / 'config.fish'
+        link.symlink_to(self.config / 'config.fish')
+        root = self.tmp / 'work tree'
+        root.mkdir()
+        output = self.fish(r"""
+            function dotfiles_load_secret; return 1; end
+            source "$argv[2]"
+            set -gx TOP "$argv[3]"
+            d; or exit 1
+            set -e TOP
+            d; and exit 2
+            pwd
+            countdown 0 printf '<%s>\n' --option 'one two' 'x; echo unexpected'
+            countdown bad echo 2>/dev/null; and exit 3
+            countdown 0 false; and exit 4
+            true
+        """, link, root)
+        self.assertEqual(output, f'{root}\n<--option>\n<one two>\n<x; echo unexpected>\n')
+
     def test_noninteractive_environment_and_interactive_shortcuts(self):
         self.tool('uname', 'echo Linux')
         self.tool('zoxide', 'echo "echo zoxide-loaded"')

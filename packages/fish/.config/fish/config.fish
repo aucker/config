@@ -6,6 +6,12 @@
 # ENVIRONMENT VARIABLES & PATHS (OS Specific)
 # =============================================================================
 
+# Stow links individual files. Also find newly added functions before a restow.
+set -l package_dir (path resolve (status filename) | path dirname)
+if not contains -- "$package_dir/functions" $fish_function_path
+    set -ga fish_function_path "$package_dir/functions"
+end
+
 set -l os (uname -s)
 
 if test "$os" = "Darwin"
@@ -147,116 +153,3 @@ set -g __fish_git_prompt_showdirtystate 'yes'
 set -g __fish_git_prompt_showstashstate ''
 set -g __fish_git_prompt_showupstream 'none'
 set -g fish_prompt_pwd_dir_length 3
-
-# =============================================================================
-# CUSTOM FUNCTIONS
-# =============================================================================
-
-# Navigate to git repository root
-function d --description "Navigate to git repository root"
-    while test $PWD != "/"
-        if test -d .git
-            break
-        end
-        cd ..
-    end
-end
-
-# Executes a command after a countdown
-function countdown --description "Run a command after a countdown"
-    argparse --name countdown h/help -- $argv
-    if set -q _flag_h
-        printf "Usage: countdown <seconds> <command...>\n"
-        return 0
-    end
-
-    if test (count $argv) -lt 2
-        printf "Usage: countdown <seconds> <command...>\n" >&2
-        return 1
-    end
-
-    set -l seconds $argv[1]
-    set -l cmd_to_run $argv[2..-1]
-
-    if not string match -r '^[0-9]+$' -- "$seconds"
-        echo "Error: <seconds> must be an integer." >&2
-        return 1
-    end
-
-    tput sc # Save cursor
-    for i in (seq $seconds -1 1)
-        tput rc # Restore cursor
-        tput el # Clear to end of line
-        printf "Running '%s' in %ss..." "$cmd_to_run" $i
-        sleep 1
-    end
-
-    tput rc # Restore cursor
-    tput el # Clear to end of line
-    eval $cmd_to_run
-end
-
-# 1Password CLI helper
-function pwl --description "Sign in to 1Password"
-    set -gx OP_SESSION_my (pw signin my --raw)
-end
-
-# SSH wrapper for specific hosts
-function ssh --description "SSH wrapper with terminal fixes"
-    switch $argv[1]
-        case "*.amazonaws.com"
-            env TERM=xterm /usr/bin/ssh $argv
-        case "ubuntu@*"
-            env TERM=xterm /usr/bin/ssh $argv
-        case "*"
-            /usr/bin/ssh $argv
-    end
-end
-
-# Password manager integrations
-function apass --description "Send password to Android device"
-    if test (count $argv) -ne 1
-        pass $argv
-        return
-    end
-    asend (pass $argv[1] | head -n1)
-end
-
-function qrpass --description "Show password as QR code"
-    if test (count $argv) -ne 1
-        pass $argv
-        return
-    end
-    qrsend (pass $argv[1] | head -n1)
-end
-
-function asend --description "Send text to Android device via ADB"
-    if test (count $argv) -ne 1
-        echo "No argument given"
-        return
-    end
-    adb shell input text (echo $argv[1] | sed -e 's/ /%s/g' -e 's/\([#[()<>{}$|;&*\\~"\'`]\)/\\\\\1/g')
-end
-
-function qrsend --description "Display text as QR code"
-    if test (count $argv) -ne 1
-        echo "No argument given"
-        return
-    end
-    qrencode -o - $argv[1] | feh --geometry 500x500 --auto-zoom -
-end
-
-# System resource limiting
-function limit --description "Limit process to specific CPU cores"
-    numactl -C 0,1,2 $argv
-end
-
-# Terminal info for remote systems
-function remote_alacritty --description "Set up alacritty terminfo on remote system"
-    # https://gist.github.com/costis/5135502
-    set fn (mktemp)
-    infocmp alacritty > $fn
-    scp $fn $argv[1]":alacritty.ti"
-    ssh $argv[1] tic "alacritty.ti"
-    ssh $argv[1] rm "alacritty.ti"
-end

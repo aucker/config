@@ -33,3 +33,13 @@ directories and fake credential backends.
   It shows nonzero exit codes and duration for commands taking at least 2 s.
 - All three Fish config tests passed, covering interactive and non-interactive
   startup, Git shortcuts, optional tools, failure status and timing.
+
+## 4. Autoload Fish helpers
+
+- Moved the ten inline functions to Fish's autoload directory. Scripts can
+  still call them. A resolved path fallback supports existing per-file links.
+- `d` now understands linked worktrees and leaves the directory alone outside
+  a repository. `countdown` passes arguments directly and propagates failures.
+- Checked syntax for all Fish files. Four Fish config tests passed, including
+  a symlinked config, paths with spaces, literal shell punctuation, invalid
+  countdown input and failed commands.
