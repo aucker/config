@@ -109,3 +109,24 @@ directories and fake credential backends.
   `fish -i -c true` was effectively unchanged at 38.59 vs 38.91 ms. A dummy
   inherited token excluded Keychain latency and tmux startup was disabled.
   These measurements do not include drawing a terminal prompt.
+
+## 10. Local installation and review
+
+The dry run listed only the 21 new links and their plugin directory.
+`./bin/dotfiles install fish nvim` added them to the existing user installation.
+`./bin/dotfiles status fish nvim` reported Fish 19/19 and Neovim 14/14 with
+zero missing links and zero conflicts. A second dry run listed no changes.
+Existing processes were left running. Start a fresh Fish or Neovim process to
+use the new configuration.
+
+| Step | Commit | Review focus |
+| --- | --- | --- |
+| 1 | `2178030` | Ctrl-R, Ctrl-Z and Git autostash |
+| 2 | `a243a5c` | Neovim hooks and deprecated APIs |
+| 3 | `468788c` | Shell startup and prompt |
+| 4 | `f5fecf9` | Autoloaded helpers and command arguments |
+| 5 | `76aaf7a` | Scope of the default Keychain lookup |
+| 6 | `5244fa0` | Rust features, formatting and native Ruff |
+| 7 | `6e5f489` | Lua module layout |
+| 8 | `e9ea5ec` | Native TOML and Treesitter pin |
+| 9 | `d6267d6` | Stow inventory and validation results |
