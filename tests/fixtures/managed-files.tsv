@@ -18,11 +18,22 @@ zsh	.config/zsh/tabtab/pnpm.zsh
 fish	.config/fish/config.fish
 fish	.config/fish/local.fish.example
 fish	.config/fish/secrets.local.fish.example
+fish	.config/fish/functions/apass.fish
+fish	.config/fish/functions/asend.fish
+fish	.config/fish/functions/claude.fish
+fish	.config/fish/functions/countdown.fish
+fish	.config/fish/functions/d.fish
 fish	.config/fish/functions/dotfiles_load_secret.fish
 fish	.config/fish/functions/fish_greeting.fish
 fish	.config/fish/functions/fish_prompt.fish
 fish	.config/fish/functions/fish_user_key_bindings.fish
 fish	.config/fish/functions/fisher.fish
+fish	.config/fish/functions/limit.fish
+fish	.config/fish/functions/pwl.fish
+fish	.config/fish/functions/qrpass.fish
+fish	.config/fish/functions/qrsend.fish
+fish	.config/fish/functions/remote_alacritty.fish
+fish	.config/fish/functions/ssh.fish
 tmux	.tmux.conf
 tmux	.local/bin/dotfiles-clipboard
 vim	.vimrc
@@ -31,8 +42,18 @@ vim	.vimrc_mac
 vim	.vim/autoload/dotfiles.vim
 nvim	.config/nvim/init.lua
 nvim	.config/nvim/lazy-lock.json
+nvim	.config/nvim/lua/dotfiles/autocmds.lua
 nvim	.config/nvim/lua/dotfiles/clipboard.lua
 nvim	.config/nvim/lua/dotfiles/compat.lua
+nvim	.config/nvim/lua/dotfiles/keymaps.lua
+nvim	.config/nvim/lua/dotfiles/options.lua
+nvim	.config/nvim/lua/dotfiles/plugins/completion.lua
+nvim	.config/nvim/lua/dotfiles/plugins/editor.lua
+nvim	.config/nvim/lua/dotfiles/plugins/git.lua
+nvim	.config/nvim/lua/dotfiles/plugins/languages.lua
+nvim	.config/nvim/lua/dotfiles/plugins/lsp.lua
+nvim	.config/nvim/lua/dotfiles/plugins/treesitter.lua
+nvim	.config/nvim/lua/dotfiles/plugins/ui.lua
 vscode-macos	Library/Application Support/Code/User/keybindings.json
 vscode-macos	Library/Application Support/Code/User/settings.json
 vscode-macos	Library/Application Support/Code/User/snippets/c.json

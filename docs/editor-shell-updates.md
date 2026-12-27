@@ -88,3 +88,24 @@ directories and fake credential backends.
 - Checked the lockfile against plugin specs. A headless session with installed
   plugin copies verified native TOML syntax and comments, Lua Treesitter
   highlighting and indentation, and Rust attachment and format-on-save.
+
+## 9. Installer coverage and final validation
+
+- Added 11 Fish functions and 10 Lua modules to the managed-file fixture.
+  The first installer run detected 62 macOS links against 41 expected.
+  The updated fixture checks every new link, its destination and its removal.
+- `bash tests/test-dotfiles.sh` passed for macOS, Linux and WSL profiles in
+  temporary targets. Linux and WSL were simulated on macOS.
+- `python3 -B tests/test_runtime_portability.py` passed 19 tests. The private
+  tmux socket and live Rust watcher checks required running outside the sandbox.
+- `bash tests/test-secret-loading.sh` passed with fake Keychain and pass tools.
+  `tests/test_config_validation.py` passed 9 tests and `tests/validate_configs.py`
+  passed all supported formats using Python 3.13 and the pinned PyYAML in
+  a temporary environment.
+- A fresh Fish session with the installed fzf used its Ctrl-R widget and the
+  new Ctrl-Z command. The autoloaded functions resolved through the config link.
+- In an isolated home, 30 alternating timed runs per version after two warmups
+  gave median `fish -c true` times of 26.93 ms before and 20.00 ms after.
+  `fish -i -c true` was effectively unchanged at 38.59 vs 38.91 ms. A dummy
+  inherited token excluded Keychain latency and tmux startup was disabled.
+  These measurements do not include drawing a terminal prompt.
