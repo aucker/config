@@ -177,12 +177,21 @@ sourced only when present. Install Alacritty's selected font separately.
 Neovim fetches lazy.nvim on first launch. Vim uses built-in features without
 a plugin manager or startup downloads.
 
-The Fish greeting selects macOS or Linux metrics. Linux memory comes from
-`/proc/meminfo`; network details use `ip` from iproute2 when available. Missing
-metrics and unsupported platforms use placeholders. Its ten-second cache lives
-in `${XDG_CACHE_HOME:-$HOME/.cache}/fish/`, separately for each platform, with
-private files and no shared `/tmp` cache. A read-only cache location still allows
-the greeting to render.
+Fish starts with a compact overview. It shows the host, OS, uptime, RAM,
+disk usage and available battery level as space permits. Narrow panes hide
+capacity figures first. The compact view skips network queries and diskutil.
+
+Run `fish_greeting full` for the kernel, interface, IP address and detailed
+metrics. Wide panes show usage bars for memory, disk and battery when
+available. Narrow panes keep the numbers and wrap long values. The private
+ten-second cache under `${XDG_CACHE_HOME:-$HOME/.cache}/fish/` stores the
+measurements so each pane can choose its own layout and colors. A read-only
+cache still works.
+
+In `~/.config/fish/local.fish`, set `set -g DOTFILES_GREETING off` for
+silent startup or `set -g DOTFILES_GREETING full` for the detailed view.
+Remove that line to restore compact startup. An explicit `fish_greeting compact`
+or `fish_greeting full` overrides the setting for one invocation.
 
 Tmux's clipboard helper selects `pbcopy` on macOS, `wl-copy` on Wayland, or
 `xclip`/`xsel` on X11. Linux tools require the corresponding graphical-session

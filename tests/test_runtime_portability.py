@@ -166,11 +166,11 @@ class GreetingTests(RuntimeFixture):
         meminfo = self.tmp / 'meminfo'
         meminfo.write_text('MemTotal: 16777216 kB\nMemAvailable: 8388608 kB\nMemFree: 1024 kB\n')
         result = self.fish('__dotfiles_greeting_linux_memory "$argv[2]"', meminfo)
-        self.assertIn('8.00 / 16.00 GB (50%)', result)
+        self.assertIn('8.00 / 16.00 GiB (50%)', result)
         meminfo.write_text('MemTotal: 16777216 kB\nMemFree: 4194304 kB\nBuffers: 2097152 kB\nCached: 2097152 kB\n')
-        self.assertIn('8.00 / 16.00 GB (50%)', self.fish('__dotfiles_greeting_linux_memory "$argv[2]"', meminfo))
+        self.assertIn('8.00 / 16.00 GiB (50%)', self.fish('__dotfiles_greeting_linux_memory "$argv[2]"', meminfo))
         meminfo.write_text('MemTotal: 16777216 kB\nMemAvailable: 33554432 kB\n')
-        self.assertIn('0.00 / 16.00 GB (0%)', self.fish('__dotfiles_greeting_linux_memory "$argv[2]"', meminfo))
+        self.assertIn('0.00 / 16.00 GiB (0%)', self.fish('__dotfiles_greeting_linux_memory "$argv[2]"', meminfo))
         self.assertEqual(self.fish('__dotfiles_greeting_linux_memory "$argv[2]"', self.tmp / 'missing'), '(unavailable)')
 
     def test_linux_battery_and_absent_battery(self):
@@ -195,27 +195,123 @@ class GreetingTests(RuntimeFixture):
         for name in ('sysctl', 'vm_stat', 'diskutil', 'plutil', 'pmset', 'ipconfig', 'route'):
             self.tool(name, 'printf "forbidden\\n" >> "$DOTFILES_TEST_FORBIDDEN_LOG"\nexit 99\n')
 
+    def test_compact_startup_skips_network_and_fits_panes(self):
+        self.linux_tools()
+        self.env['NO_COLOR'] = '1'
+        for width in (100, 34, 12):
+            with self.subTest(width=width):
+                result = self.fish(f'set COLUMNS {width}; fish_greeting')
+                lines = result.strip().splitlines()
+                self.assertTrue(1 <= len(lines) <= 2)
+                self.assertTrue(all(len(line) < width for line in lines))
+                self.assertNotIn('\x1b', result)
+                self.assertNotIn('(n/a)', result)
+                if width >= 34:
+                    self.assertIn('Disk 50%', result)
+                if width == 100:
+                    self.assertIn('5.0/10.0 GiB', result)
+                else:
+                    self.assertNotIn('GiB', result)
+        self.assertFalse((self.tmp / 'ip.calls').exists())
+        self.assertFalse((self.tmp / 'forbidden.calls').exists())
+        self.assertFalse(list((self.tmp / 'cache/fish').glob('dotfiles-greeting*')))
+
+    def test_missing_metrics_and_color_do_not_break_layout(self):
+        self.linux_tools()
+        self.env.pop('NO_COLOR', None)
+        self.tool('df', 'exit 1')
+        result = self.fish("""
+            function __dotfiles_greeting_linux_memory; echo '(unavailable)'; end
+            function __dotfiles_greeting_linux_battery; echo '(n/a)'; end
+            set COLUMNS 12
+            fish_greeting | string length -V
+        """)
+        self.assertTrue(all(int(width) < 12 for width in result.splitlines()))
+        self.assertNotIn('unavailable', self.fish('fish_greeting'))
+
+    def test_quiet_mode_and_explicit_override(self):
+        self.linux_tools()
+        self.env['DOTFILES_GREETING'] = 'off'
+        self.assertEqual(self.fish('fish_greeting'), '')
+        self.assertFalse((self.tmp / 'ip.calls').exists())
+        self.assertIn('fixture-host', self.fish('fish_greeting full'))
+
+    def test_mac_compact_uses_one_vm_snapshot_and_skips_network_and_diskutil(self):
+        self.linux_tools()
+        self.env['NO_COLOR'] = '1'
+        self.tool('uname', 'echo Darwin')
+        self.tool('sysctl', 'case "$2" in hw.memsize) echo 17179869184;; esac')
+        self.tool('vm_stat', """echo sample >> "$XDG_STATE_HOME.samples"
+            echo 'Mach Virtual Memory Statistics: (page size of 16384 bytes)'
+            echo 'Pages free: 262144.'
+            echo 'Pages speculative: 65536.'
+            echo 'File-backed pages: 196608.'""")
+        self.tool('pmset', 'echo "Battery 85%"')
+        result = self.fish('set COLUMNS 100; fish_greeting')
+        self.assertIn('macOS', result)
+        self.assertIn('RAM 50%  8.0/16.0 GiB', result)
+        self.assertIn('Battery 85%', result)
+        self.assertEqual((self.tmp / 'state.samples').read_text(), 'sample\n')
+        self.assertFalse((self.tmp / 'forbidden.calls').exists())
+
     def test_linux_greeting_avoids_mac_commands_and_reuses_private_cache(self):
         self.linux_tools()
-        first = self.fish('fish_greeting')
+        first = self.fish('fish_greeting full')
         self.assertIn('fixture-host', first)
         self.assertIn('eth0 (192.0.2.10)', first)
         self.assertIn('5.0 / 10.0', first)
         self.assertEqual(len((self.tmp / 'ip.calls').read_text().splitlines()), 2)
-        second = self.fish('fish_greeting')
+        second = self.fish('fish_greeting full')
         self.assertEqual(first, second)
         self.assertEqual(len((self.tmp / 'ip.calls').read_text().splitlines()), 2)
         self.assertFalse((self.tmp / 'forbidden.calls').exists())
-        self.assertTrue((self.tmp / 'cache/fish/dotfiles-greeting-Linux').is_file())
-        self.assertEqual((self.tmp / 'cache/fish/dotfiles-greeting-Linux').stat().st_mode & 0o777, 0o600)
+        self.assertTrue((self.tmp / 'cache/fish/dotfiles-greeting-metrics-Linux').is_file())
+        self.assertEqual((self.tmp / 'cache/fish/dotfiles-greeting-metrics-Linux').stat().st_mode & 0o777, 0o600)
+
+    def test_full_redraws_cached_metrics_at_current_width_and_color(self):
+        self.linux_tools()
+        self.env['NO_COLOR'] = '1'
+        wide = self.fish('set COLUMNS 90; fish_greeting full')
+        self.assertIn('━━━━━━······', wide)
+        self.assertIn('50%   5.0 / 10.0 GiB', wide)
+        self.assertNotIn('\x1b', wide)
+        self.assertNotIn('(n/a)', wide)
+        for width in (50, 32, 20, 13):
+            with self.subTest(width=width):
+                narrow = self.fish(f'set COLUMNS {width}; fish_greeting full')
+                self.assertNotIn('━', narrow)
+                self.assertIn('50%', narrow)
+                self.assertIn('192.0.2.10', narrow)
+                self.assertTrue(all(len(line) < width for line in narrow.splitlines()))
+        self.assertEqual(len((self.tmp / 'ip.calls').read_text().splitlines()), 2)
+        cache = (self.tmp / 'cache/fish/dotfiles-greeting-metrics-Linux').read_text()
+        self.assertNotIn('━', cache)
+        self.assertNotIn('\x1b', cache)
+
+    def test_full_meter_extremes_and_optional_battery(self):
+        self.linux_tools()
+        self.env['NO_COLOR'] = '1'
+        result = self.fish(r"""
+            function __dotfiles_greeting_linux_memory; echo '0 / 8 GiB (0%)'; end
+            function __dotfiles_greeting_disk; echo '10 / 10 GiB (100%)'; end
+            function __dotfiles_greeting_linux_battery; echo '75%'; end
+            set COLUMNS 90
+            fish_greeting full
+        """)
+        self.assertIn('Memory   ············    0%', result)
+        self.assertIn('Disk     ━━━━━━━━━━━━  100%', result)
+        self.assertIn('Battery  ━━━━━━━━━···   75%', result)
 
     def test_readonly_cache_and_unknown_platform_degrade_gracefully(self):
         self.linux_tools()
         blocked = self.tmp / 'not-a-directory'
         blocked.write_text('fixture')
         self.env['XDG_CACHE_HOME'] = str(blocked)
-        self.assertIn('System Overview', self.fish('fish_greeting'))
-        self.assertIn('(unavailable)', self.fish('__dotfiles_greeting_render OtherOS'))
+        self.assertIn('fixture-host', self.fish('fish_greeting full'))
+        self.tool('uname', 'echo OtherOS')
+        other = self.fish('fish_greeting full')
+        self.assertIn('OtherOS', other)
+        self.assertNotIn('(unavailable)', other)
         self.assertFalse((self.tmp / 'forbidden.calls').exists())
 
     def test_linux_network_handles_no_route_and_missing_ip_tool(self):
@@ -233,7 +329,9 @@ function __dotfiles_greeting_macos_memory; printf 'mac-memory'; end
 function __dotfiles_greeting_macos_disk; printf 'mac-disk'; end
 function __dotfiles_greeting_macos_network; printf 'mac-network'; end
 function __dotfiles_greeting_macos_battery; printf 'mac-battery'; end
-__dotfiles_greeting_render Darwin
+function uname; echo Darwin; end
+function __dotfiles_greeting_uptime; echo '1 hour'; end
+fish_greeting full
 '''
         result = self.fish(body)
         for value in ('mac-memory', 'mac-disk', 'mac-network', 'mac-battery'):
