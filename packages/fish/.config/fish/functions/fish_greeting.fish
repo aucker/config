@@ -51,10 +51,30 @@ function __dotfiles_greeting_macos_disk
     __dotfiles_greeting_usage Disk (math -s0 "($total_bytes - $free_bytes) / 1024") (math -s0 "$total_bytes / 1024")
 end
 
-# --- Helper: battery percentage (portable Macs only) ---
+# Only expose validated system battery readings to the renderer.
+function __dotfiles_greeting_battery_value --argument-names percent state mode
+    if not string match -qr '^(100|[0-9]{1,2})$' -- "$percent"
+        printf '(n/a)'
+        return
+    end
+    if test "$mode" = full
+        switch (string lower -- "$state")
+            case charging discharging full 'not charging' 'plugged in'
+                printf '%s (%s%%)' (string upper -- (string sub -s 1 -l 1 -- "$state"))(string sub -s 2 -- "$state") "$percent"
+                return
+            case charged
+                printf 'Full (%s%%)' "$percent"
+                return
+        end
+    end
+    printf '%s%%' "$percent"
+end
+
 function __dotfiles_greeting_macos_battery
-    set -l batt (pmset -g batt 2>/dev/null | grep -Eo "[0-9]+%" | head -n1)
-    test -n "$batt"; and printf "%s" $batt; or printf "(n/a)"
+    set -l line (pmset -g batt 2>/dev/null | string match -ir '.*InternalBattery.*' | head -n1)
+    set -l percent (string match -rg '([0-9]+)%' -- "$line")
+    set -l state (string match -rg '%; *([^;]+)' -- "$line")
+    __dotfiles_greeting_battery_value "$percent" "$state" "$argv[1]"
 end
 
 # --- Helper: CPU model ---
@@ -141,21 +161,95 @@ function __dotfiles_greeting_disk --argument-names system mode
     __dotfiles_greeting_usage Disk "$used" "$fields[1]" "$mode"
 end
 
-function __dotfiles_greeting_linux_battery
-    set -l supply_root /sys/class/power_supply
-    if set -q argv[1]
-        set supply_root "$argv[1]"
-    end
-    for capacity in "$supply_root"/*/capacity
-        if test -r "$capacity"
-            set -l percent (string trim <"$capacity")
-            if string match -qr '^[0-9]+$' -- "$percent"; and test "$percent" -le 100
-                printf '%s%%' "$percent"
-                return
-            end
+function __dotfiles_greeting_linux_battery --argument-names supply_root mode
+    test -n "$supply_root"; or set supply_root /sys/class/power_supply
+    for dir in "$supply_root"/*
+        test -r "$dir/capacity"; and test -r "$dir/type"; or continue
+        string match -q Battery <"$dir/type"; or continue
+        if test -r "$dir/scope"; and string match -q Device <"$dir/scope"
+            continue
         end
+        if test -r "$dir/present"; and not string match -q 1 <"$dir/present"
+            continue
+        end
+        set -l percent (string trim <"$dir/capacity" 2>/dev/null)
+        string match -qr '^(100|[0-9]{1,2})$' -- "$percent"; or continue
+        set -l state
+        if test "$mode" = full; and test -r "$dir/status"
+            set state (string trim <"$dir/status" 2>/dev/null)
+        end
+        __dotfiles_greeting_battery_value "$percent" "$state" "$mode"
+        return
     end
     printf '(n/a)'
+end
+
+# WSL often exposes no power supplies. Ask Windows for its system battery only.
+function __dotfiles_greeting_windows_power --argument-names cache powershell
+    set -l result (command timeout 3 "$powershell" -NoLogo -NoProfile -NonInteractive -Command '
+        Add-Type -AssemblyName System.Windows.Forms
+        $p = [System.Windows.Forms.SystemInformation]::PowerStatus
+        $flags = [int]$p.BatteryChargeStatus
+        if ($flags -eq 255) { exit 1 }
+        if ($flags -band 128) { "none"; exit }
+        $level = [math]::Round(100 * $p.BatteryLifePercent)
+        if ($level -lt 0 -or $level -gt 100) { exit 1 }
+        $state = if ($flags -band 8) { "Charging" }
+                 elseif ($p.PowerLineStatus -eq "Offline") { "Discharging" }
+                 elseif ($level -eq 100) { "Full" }
+                 elseif ($p.PowerLineStatus -eq "Online") { "Plugged in" }
+        "$level $state"
+    ' 2>/dev/null | string trim)
+    test -n "$result"; or set result unknown
+    set -l tmp (command mktemp "$cache.XXXXXX" 2>/dev/null)
+    if test -n "$tmp"
+        printf '%s\n' "$result" >"$tmp"; and command mv -f "$tmp" "$cache" 2>/dev/null
+    end
+    printf '%s' "$result"
+end
+
+function __dotfiles_greeting_wsl_battery --argument-names mode powershell
+    set -l root "$HOME/.cache"
+    test -n "$XDG_CACHE_HOME"; and set root "$XDG_CACHE_HOME"
+    set -l cache "$root/fish/dotfiles-wsl-battery"
+    set -l reading
+    set -l age 0
+    set -l ttl 60
+    if test -r "$cache"
+        read reading <"$cache"
+        set age (path mtime -R "$cache")
+        test "$reading" = none; and set ttl 21600
+    end
+    if test -z "$reading"; or test "$age" -lt 0; or test "$age" -ge "$ttl"
+        if test -x "$powershell"; and command -q timeout
+            command mkdir -p -m 700 "$root/fish" 2>/dev/null
+            if test "$mode" = full
+                set reading (__dotfiles_greeting_windows_power "$cache" "$powershell")
+            else
+                # Never hold up the prompt for PowerShell. Refresh for the next pane.
+                set -l shell (status fish-path)
+                "$shell" -N -c '
+                    source "$argv[1]"
+                    __dotfiles_greeting_windows_power "$argv[2]" "$argv[3]"
+                ' (status filename) "$cache" "$powershell" </dev/null &>/dev/null &
+                disown $last_pid 2>/dev/null
+            end
+        end
+        if test "$mode" = compact; and test "$age" -ge 300
+            set reading ''
+        end
+    end
+    set -l fields (string split -m1 ' ' -- "$reading")
+    __dotfiles_greeting_battery_value "$fields[1]" "$fields[2]" "$mode"
+end
+
+function __dotfiles_greeting_system_battery --argument-names mode
+    set -l reading (__dotfiles_greeting_linux_battery /sys/class/power_supply "$mode")
+    if test "$reading" = '(n/a)'; and test -n "$WSL_INTEROP$WSL_DISTRO_NAME"
+        __dotfiles_greeting_wsl_battery "$mode" /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
+    else
+        printf '%s' "$reading"
+    end
 end
 
 function __dotfiles_greeting_linux_network
@@ -198,12 +292,12 @@ function __dotfiles_greeting_metrics
             set memory (__dotfiles_greeting_macos_memory)
             set disk (__dotfiles_greeting_macos_disk)
             set network (__dotfiles_greeting_macos_network)
-            set battery (__dotfiles_greeting_macos_battery)
+            set battery (__dotfiles_greeting_macos_battery full)
         case Linux
             set memory (__dotfiles_greeting_linux_memory)
             set disk (__dotfiles_greeting_disk Linux)
             set network (__dotfiles_greeting_linux_network)
-            set battery (__dotfiles_greeting_linux_battery)
+            set battery (__dotfiles_greeting_system_battery full)
     end
 
     printf 'Kernel\t%s\n' (uname -r)
@@ -312,7 +406,7 @@ function __dotfiles_greeting_full
 
         set -l lines
         if contains -- "$label" Memory Disk Battery
-            # Memory and disk carry a capacity followed by (NN%). Battery is NN%.
+            # Memory and disk carry a capacity followed by (NN%). Battery may include the charging state.
             set -l parts (string match -rg '^(.*?) ?\(?([0-9]+)%\)?$' -- "$value")
             if set -q parts[2]
                 set -l detail "$parts[1]"
@@ -433,7 +527,7 @@ function __dotfiles_greeting_compact
     switch "$system"
         case Linux
             set metrics (__dotfiles_greeting_linux_memory /proc/meminfo compact) (__dotfiles_greeting_disk Linux compact)
-            set battery (__dotfiles_greeting_linux_battery)
+            set battery (__dotfiles_greeting_system_battery compact)
         case Darwin
             set metrics (__dotfiles_greeting_macos_memory compact) (__dotfiles_greeting_disk Darwin compact)
             set battery (__dotfiles_greeting_macos_battery)
@@ -458,6 +552,12 @@ function __dotfiles_greeting_compact
     set -l line (string join '    ' -- $expanded)
     if test (string length -V -- "$line") -gt "$width"
         set line (string join '    ' -- $brief)
+    end
+    if test (string length -V -- "$line") -gt "$width"
+        set line (string join '  ' -- $brief | string replace 'Battery ' 'Bat ')
+    end
+    if set -q brief[3]; and test (string length -V -- "$line") -gt "$width"
+        set line (string join '  ' -- $brief[1..2])
     end
     if test -n "$line"; and test (string length -V -- "$line") -le "$width"
         printf '%s\n' "$line"

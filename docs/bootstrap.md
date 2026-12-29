@@ -188,6 +188,16 @@ ten-second cache under `${XDG_CACHE_HOME:-$HOME/.cache}/fish/` stores the
 measurements so each pane can choose its own layout and colors. A read-only
 cache still works.
 
+Both layouts hide the battery when no system battery is detected. Full mode
+also shows the charging state when available. Linux uses the first present
+system battery and skips devices marked as peripherals. macOS uses the
+internal battery reported by `pmset`.
+
+When WSL has no Linux battery reading, it checks Windows power status through
+PowerShell. Compact startup refreshes the reading in the background, so the
+first pane may omit it. Run `fish_greeting full` for a foreground check.
+WSL caches readings for one minute and a confirmed absence for six hours.
+
 In `~/.config/fish/local.fish`, set `set -g DOTFILES_GREETING off` for
 silent startup or `set -g DOTFILES_GREETING full` for the detailed view.
 Remove that line to restore compact startup. An explicit `fish_greeting compact`

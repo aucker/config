@@ -177,11 +177,82 @@ class GreetingTests(RuntimeFixture):
         batteries = self.tmp / 'power'
         batteries.mkdir()
         self.assertEqual(self.fish('__dotfiles_greeting_linux_battery "$argv[2]"', batteries), '(n/a)')
-        (batteries / 'BAT0').mkdir()
-        (batteries / 'BAT0/capacity').write_text('73\n')
+        for device, kind, scope, present, capacity in (
+            ('AC', 'Mains', 'System', '1', '100'),
+            ('Mouse', 'Battery', 'Device', '1', '55'),
+            ('BAT0', 'Battery', 'System', '0', '90'),
+            ('BAT1', 'Battery', 'System', '1', '101'),
+        ):
+            supply = batteries / device
+            supply.mkdir()
+            for name, data in dict(type=kind, scope=scope, present=present, capacity=capacity).items():
+                (supply / name).write_text(data + '\n')
+        self.assertEqual(self.fish('__dotfiles_greeting_linux_battery "$argv[2]"', batteries), '(n/a)')
+        (batteries / 'BAT1/capacity').write_text('73\n')
+        (batteries / 'BAT1/status').write_text('Charging\n')
         self.assertEqual(self.fish('__dotfiles_greeting_linux_battery "$argv[2]"', batteries), '73%')
+        self.assertEqual(self.fish('__dotfiles_greeting_linux_battery "$argv[2]" full', batteries), 'Charging (73%)')
+        (batteries / 'BAT1/capacity').write_text('0\n')
+        self.assertEqual(self.fish('__dotfiles_greeting_linux_battery "$argv[2]"', batteries), '0%')
+
+    def test_mac_internal_battery_only(self):
+        self.linux_tools()
+        self.tool('pmset', 'echo "External UPS 85%; charging;"')
+        self.assertEqual(self.fish('__dotfiles_greeting_macos_battery full'), '(n/a)')
+        self.tool('pmset', 'echo " -InternalBattery-0 (id=42) 73%; discharging; 3:11 remaining"')
+        self.assertEqual(self.fish('__dotfiles_greeting_macos_battery full'), 'Discharging (73%)')
+
+    def test_wsl_battery_cache_and_desktop(self):
+        self.linux_tools()
+        self.tool('timeout', 'shift; exec "$@"')
+        self.tool('powershell.exe', 'echo "73 Charging"')
+        shell = self.bin / 'powershell.exe'
+        self.assertEqual(self.fish('__dotfiles_greeting_wsl_battery full "$argv[2]"', shell), 'Charging (73%)')
+        cache = self.tmp / 'cache/fish/dotfiles-wsl-battery'
+        self.assertEqual(cache.stat().st_mode & 0o777, 0o600)
+        self.tool('powershell.exe', 'echo none')
+        self.assertEqual(self.fish('__dotfiles_greeting_wsl_battery compact "$argv[2]"', shell), '73%')
+        os.utime(cache, (1, 1))
+        self.assertEqual(self.fish('__dotfiles_greeting_wsl_battery full "$argv[2]"', shell), '(n/a)')
+        self.assertEqual(self.fish('__dotfiles_greeting_wsl_battery compact "$argv[2]"', shell), '(n/a)')
+
+    def test_battery_visibility_in_both_layouts(self):
+        self.linux_tools()
+        self.env['NO_COLOR'] = '1'
+        # A headless laptop can report a battery even on AC with charging paused.
+        battery = self.tmp / 'power/BAT0'
+        battery.mkdir(parents=True)
+        (battery / 'type').write_text('Battery\n')
+        (battery / 'capacity').write_text('78\n')
+        (battery / 'status').write_text('Not charging\n')
+        result = self.fish("""
+            set -l root "$argv[2]"
+            functions -c __dotfiles_greeting_linux_battery read_battery
+            function __dotfiles_greeting_linux_battery --inherit-variable root
+                read_battery "$root" "$argv[2]"
+            end
+            set COLUMNS 80
+            fish_greeting compact
+            set COLUMNS 32
+            fish_greeting compact
+            set COLUMNS 80
+            fish_greeting full
+        """, battery.parent)
+        self.assertIn('Battery 78%', result)
+        self.assertIn('Bat 78%', result)
+        self.assertIn('78%   Not charging', result)
+        (self.tmp / 'cache/fish/dotfiles-greeting-metrics-Linux').unlink()
+        desktop = self.fish("""
+            function __dotfiles_greeting_linux_battery; echo '(n/a)'; end
+            fish_greeting compact
+            fish_greeting full
+        """)
+        self.assertNotIn('Battery', desktop)
+        self.assertNotIn('(n/a)', desktop)
 
     def linux_tools(self):
+        self.env.pop('WSL_DISTRO_NAME', None)
+        self.env.pop('WSL_INTEROP', None)
         self.env['PATH'] = str(self.bin) + os.pathsep + os.environ['PATH']
         self.tool('uname', 'if [ "$1" = -s ]; then printf "Linux\\n"; else printf "Linux fixture\\n"; fi\n')
         self.tool('hostname', 'printf "fixture-host\\n"\n')
@@ -246,7 +317,7 @@ class GreetingTests(RuntimeFixture):
             echo 'Pages free: 262144.'
             echo 'Pages speculative: 65536.'
             echo 'File-backed pages: 196608.'""")
-        self.tool('pmset', 'echo "Battery 85%"')
+        self.tool('pmset', 'echo " -InternalBattery-0 (id=42) 85%; charging;"')
         result = self.fish('set COLUMNS 100; fish_greeting')
         self.assertIn('macOS', result)
         self.assertIn('RAM 50%  8.0/16.0 GiB', result)

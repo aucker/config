@@ -311,6 +311,12 @@ Keep the current terminal open. From a second SSH session verify
 local proxy functions. Also run `ssh USER@SERVER_ADDRESS 'echo ok'` from
 the client to test non-interactive commands.
 
+On `amadeus`, run `fish_greeting full` in Fish and compare the battery row
+with `cat /sys/class/power_supply/BAT0/{capacity,status}`. The compact
+greeting shows the charge percentage. The full view also shows the kernel's
+charging state, which can be `Not charging` while conservation mode is
+active. The greeting reads the battery without changing any power settings.
+
 ### Configure commits
 
 Copy the host-local Git template only if absent. Enter the intended author
