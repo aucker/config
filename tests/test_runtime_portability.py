@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -207,14 +208,42 @@ class GreetingTests(RuntimeFixture):
         self.tool('timeout', 'shift; exec "$@"')
         self.tool('powershell.exe', 'echo "73 Charging"')
         shell = self.bin / 'powershell.exe'
-        self.assertEqual(self.fish('__dotfiles_greeting_wsl_battery full "$argv[2]"', shell), 'Charging (73%)')
         cache = self.tmp / 'cache/fish/dotfiles-wsl-battery'
+
+        def wait_for_reading(expected):
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if cache.exists() and cache.read_text().strip() == expected:
+                    return
+                time.sleep(0.02)
+            self.fail(f'background battery refresh did not produce {expected}')
+
+        # A cold full view returns without waiting for Windows.
+        self.assertEqual(self.fish('__dotfiles_greeting_wsl_battery full "$argv[2]"', shell), '(n/a)')
+        wait_for_reading('73 Charging')
         self.assertEqual(cache.stat().st_mode & 0o777, 0o600)
         self.tool('powershell.exe', 'echo none')
         self.assertEqual(self.fish('__dotfiles_greeting_wsl_battery compact "$argv[2]"', shell), '73%')
-        os.utime(cache, (1, 1))
-        self.assertEqual(self.fish('__dotfiles_greeting_wsl_battery full "$argv[2]"', shell), '(n/a)')
+        stale = time.time() - 90
+        os.utime(cache, (stale, stale))
+        self.assertEqual(self.fish('__dotfiles_greeting_wsl_battery full "$argv[2]"', shell), 'Charging (73%)')
+        wait_for_reading('none')
         self.assertEqual(self.fish('__dotfiles_greeting_wsl_battery compact "$argv[2]"', shell), '(n/a)')
+
+    def test_wsl_full_reads_new_battery_without_expiring_other_metrics(self):
+        self.linux_tools()
+        self.env.update(WSL_DISTRO_NAME='Ubuntu', NO_COLOR='1')
+        cache = self.tmp / 'cache/fish/dotfiles-wsl-battery'
+        cache.parent.mkdir(parents=True)
+        cache.write_text('none\n')
+        body = """
+            function __dotfiles_greeting_linux_battery; echo '(n/a)'; end
+            fish_greeting full
+        """
+        self.assertNotIn('Battery', self.fish(body))
+        cache.write_text('73 Charging\n')
+        self.assertIn('73%   Charging', self.fish(body))
+        self.assertEqual(len((self.tmp / 'ip.calls').read_text().splitlines()), 2)
 
     def test_battery_visibility_in_both_layouts(self):
         self.linux_tools()
@@ -388,6 +417,31 @@ class GreetingTests(RuntimeFixture):
         self.assertIn('OtherOS', other)
         self.assertNotIn('(unavailable)', other)
         self.assertFalse((self.tmp / 'forbidden.calls').exists())
+
+    def test_only_wsl_network_helpers_skip_windows_drives_and_ethernet_wifi(self):
+        self.linux_tools()
+        self.tool('iw', 'echo "  SSID: Home Wi-Fi"')
+        body = """
+            set -px PATH '/mnt/c/Program Files/bin' /mnt/D/Tools /mnt/data/bin
+            set original "$PATH"
+            function __dotfiles_greeting_tailscale
+                /bin/sh -c 'echo "$PATH"'
+            end
+            function __dotfiles_greeting_macos_network; echo en0; end
+            __dotfiles_greeting_network_rows "$argv[2]"
+            test "$original" = "$PATH"
+        """
+        native = self.fish(body, 'Linux')
+        self.assertIn('Home Wi-Fi', native)
+        self.assertIn('/mnt/c/Program Files/bin', native)
+        self.env['WSL_INTEROP'] = '/run/WSL/test'
+        wsl = self.fish(body, 'Linux')
+        self.assertIn('192.0.2.10  ·  eth0', wsl)
+        self.assertNotIn('Home Wi-Fi', wsl)
+        self.assertNotIn('/mnt/c/', wsl)
+        self.assertNotIn('/mnt/D/', wsl)
+        self.assertIn('/mnt/data/bin', wsl)
+        self.assertIn('/mnt/c/Program Files/bin', self.fish(body, 'Darwin'))
 
     @unittest.skipUnless(shutil.which('jq'), 'Tailscale output requires jq')
     def test_full_network_uses_only_local_tailscale_node_and_caches_it(self):

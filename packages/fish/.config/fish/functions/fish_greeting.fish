@@ -232,19 +232,15 @@ function __dotfiles_greeting_wsl_battery --argument-names mode powershell
     if test -z "$reading"; or test "$age" -lt 0; or test "$age" -ge "$ttl"
         if test -x "$powershell"; and command -q timeout
             command mkdir -p -m 700 "$root/fish" 2>/dev/null
-            if test "$mode" = full
-                set reading (__dotfiles_greeting_windows_power "$cache" "$powershell")
-            else
-                # Never hold up the prompt for PowerShell. Refresh for the next pane.
-                set -l shell (status fish-path)
-                "$shell" -N -c '
-                    source "$argv[1]"
-                    __dotfiles_greeting_windows_power "$argv[2]" "$argv[3]"
-                ' (status filename) "$cache" "$powershell" </dev/null &>/dev/null &
-                disown $last_pid 2>/dev/null
-            end
+            # Refresh independently of the ten-second metrics cache in both views.
+            set -l shell (status fish-path)
+            "$shell" -N -c '
+                source "$argv[1]"
+                __dotfiles_greeting_windows_power "$argv[2]" "$argv[3]"
+            ' (status filename) "$cache" "$powershell" </dev/null &>/dev/null &
+            disown $last_pid 2>/dev/null
         end
-        if test "$mode" = compact; and test "$age" -ge 300
+        if test "$age" -lt 0; or test "$age" -ge 300
             set reading ''
         end
     end
@@ -252,8 +248,10 @@ function __dotfiles_greeting_wsl_battery --argument-names mode powershell
     __dotfiles_greeting_battery_value "$fields[1]" "$fields[2]" "$mode"
 end
 
-function __dotfiles_greeting_system_battery --argument-names mode
-    set -l reading (__dotfiles_greeting_linux_battery /sys/class/power_supply "$mode")
+function __dotfiles_greeting_system_battery --argument-names mode reading
+    if not set -q argv[2]
+        set reading (__dotfiles_greeting_linux_battery /sys/class/power_supply "$mode")
+    end
     if test "$reading" = '(n/a)'; and test -n "$WSL_INTEROP$WSL_DISTRO_NAME"
         __dotfiles_greeting_wsl_battery "$mode" /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
     else
@@ -272,6 +270,11 @@ function __dotfiles_greeting_linux_network
         return
     end
     set -l address (command ip -o -4 addr show dev "$primary" scope global 2>/dev/null | command awk '{ split($4, address, "/"); print address[1]; exit }')
+    # WSL's virtual Ethernet adapter cannot report the host Wi-Fi name.
+    if test -n "$WSL_DISTRO_NAME$WSL_INTEROP"; and string match -qr '^eth[0-9]+$' -- "$primary"
+        __dotfiles_greeting_address "$address" "$primary"
+        return
+    end
     set -l ssid
     if command -q iw
         set ssid (command iw dev "$primary" link 2>/dev/null | string match -rgm1 '^\s*SSID: (.+)$')
@@ -292,33 +295,45 @@ function __dotfiles_greeting_uptime
     command uptime 2>/dev/null | command sed -E 's/.* up (.*), [0-9]+ users?.*/\1/'
 end
 
-# Cache plain measurements so every pane can choose its own width and colors.
-function __dotfiles_greeting_metrics
-    set -l system "$argv[1]"
-    set -l memory '(unavailable)'
-    set -l disk '(unavailable)'
+function __dotfiles_greeting_network_rows --argument-names system
     set -l network '(unavailable)'
-    set -l battery '(n/a)'
     switch "$system"
-        case Darwin
-            set memory (__dotfiles_greeting_macos_memory)
-            set disk (__dotfiles_greeting_macos_disk)
-            set network (__dotfiles_greeting_macos_network)
-            set battery (__dotfiles_greeting_macos_battery full)
         case Linux
-            set memory (__dotfiles_greeting_linux_memory)
-            set disk (__dotfiles_greeting_disk Linux)
+            if test -n "$WSL_DISTRO_NAME$WSL_INTEROP"
+                # Skip Windows drives only for these network commands and their children.
+                set -fx PATH (string match -rv '^/mnt/[A-Za-z](/|$)' -- $PATH)
+            end
             set network (__dotfiles_greeting_linux_network)
-            set battery (__dotfiles_greeting_system_battery full)
+        case Darwin
+            set network (__dotfiles_greeting_macos_network)
     end
-
-    printf 'Kernel\t%s\n' (uname -r)
-    printf 'Uptime\t%s\n' (__dotfiles_greeting_uptime "$system")
     printf 'Network\t%s\n' (string replace -ra '[[:cntrl:]]' '' -- "$network")
     set -l tailnet (__dotfiles_greeting_tailscale)
     if test -n "$tailnet"
         printf 'Tailscale\t%s\n' (string replace -ra '[[:cntrl:]]' '' -- "$tailnet")
     end
+end
+
+# Cache plain measurements so every pane can choose its own width and colors.
+function __dotfiles_greeting_metrics
+    set -l system "$argv[1]"
+    set -l memory '(unavailable)'
+    set -l disk '(unavailable)'
+    set -l battery '(n/a)'
+    switch "$system"
+        case Darwin
+            set memory (__dotfiles_greeting_macos_memory)
+            set disk (__dotfiles_greeting_macos_disk)
+            set battery (__dotfiles_greeting_macos_battery full)
+        case Linux
+            set memory (__dotfiles_greeting_linux_memory)
+            set disk (__dotfiles_greeting_disk Linux)
+            set battery (__dotfiles_greeting_linux_battery /sys/class/power_supply full)
+    end
+
+    printf 'Kernel\t%s\n' (uname -r)
+    printf 'Uptime\t%s\n' (__dotfiles_greeting_uptime "$system")
+    __dotfiles_greeting_network_rows "$system"
     printf 'Memory\t%s\nDisk\t%s\nBattery\t%s\n' "$memory" "$disk" "$battery"
 end
 
@@ -405,6 +420,9 @@ function __dotfiles_greeting_full
         set -l fields (string split -m1 \t -- "$row")
         set -l label "$fields[1]"
         set -l value "$fields[2]"
+        if test "$label" = Battery; and test "$system" = Linux; and test -n "$WSL_DISTRO_NAME$WSL_INTEROP"
+            set value (__dotfiles_greeting_system_battery full "$value")
+        end
         switch "$value"
             case '' '(n/a)' '(unavailable)'
                 continue

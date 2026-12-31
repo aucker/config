@@ -185,7 +185,10 @@ Run `fish_greeting full` for the kernel, network details and resource usage.
 The Network row shows the default interface's local IPv4 address and name.
 Linux uses `ip` and, when installed, `iw` or `iwgetid` for the Wi-Fi name.
 macOS uses `ipconfig` and omits redacted names. WSL usually exposes a
-virtual Ethernet interface without the Windows host's Wi-Fi name.
+virtual Ethernet interface without the Windows host's Wi-Fi name. On WSL,
+the greeting skips Wi-Fi probes for `ethN` interfaces and excludes Windows
+drive paths such as `/mnt/c` from PATH only while collecting network details.
+Your interactive shell keeps its Windows commands.
 
 With `tailscale` and `jq` on PATH, the Tailscale row shows this machine's
 IPv4 address and short node name when connected. The greeting queries the
@@ -203,9 +206,10 @@ system battery and skips devices marked as peripherals. macOS uses the
 internal battery reported by `pmset`.
 
 When WSL has no Linux battery reading, it checks Windows power status through
-PowerShell. Compact startup refreshes the reading in the background, so the
-first pane may omit it. Run `fish_greeting full` for a foreground check.
-WSL caches readings for one minute and a confirmed absence for six hours.
+PowerShell. Both views refresh the reading in the background, so the first
+pane may omit it. Run `fish_greeting full` again after the refresh to see the
+updated reading. WSL refreshes readings after one minute, hides readings
+older than five minutes and caches a confirmed absence for six hours.
 
 In `~/.config/fish/local.fish`, set `set -g DOTFILES_GREETING off` for
 silent startup or `set -g DOTFILES_GREETING full` for the detailed view.
