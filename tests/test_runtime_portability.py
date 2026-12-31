@@ -255,6 +255,8 @@ class GreetingTests(RuntimeFixture):
         self.env.pop('WSL_INTEROP', None)
         self.env['PATH'] = str(self.bin) + os.pathsep + os.environ['PATH']
         self.tool('uname', 'if [ "$1" = -s ]; then printf "Linux\\n"; else printf "Linux fixture\\n"; fi\n')
+        self.tool('iw', 'exit 1')
+        self.tool('tailscale', 'echo called >> "$XDG_STATE_HOME.tailscale"; exit 1')
         self.tool('hostname', 'printf "fixture-host\\n"\n')
         self.tool('uptime', 'printf "up 1 hour\\n"\n')
         self.tool('date', 'printf "1700000000\\n"\n')
@@ -286,6 +288,7 @@ class GreetingTests(RuntimeFixture):
         self.assertFalse((self.tmp / 'ip.calls').exists())
         self.assertFalse((self.tmp / 'forbidden.calls').exists())
         self.assertFalse(list((self.tmp / 'cache/fish').glob('dotfiles-greeting*')))
+        self.assertFalse((self.tmp / 'state.tailscale').exists())
 
     def test_missing_metrics_and_color_do_not_break_layout(self):
         self.linux_tools()
@@ -329,7 +332,8 @@ class GreetingTests(RuntimeFixture):
         self.linux_tools()
         first = self.fish('fish_greeting full')
         self.assertIn('fixture-host', first)
-        self.assertIn('eth0 (192.0.2.10)', first)
+        self.assertIn('192.0.2.10  ·  eth0', first)
+        self.assertNotIn('Tailscale', first)
         self.assertIn('5.0 / 10.0', first)
         self.assertEqual(len((self.tmp / 'ip.calls').read_text().splitlines()), 2)
         second = self.fish('fish_greeting full')
@@ -369,9 +373,9 @@ class GreetingTests(RuntimeFixture):
             set COLUMNS 90
             fish_greeting full
         """)
-        self.assertIn('Memory   ············    0%', result)
-        self.assertIn('Disk     ━━━━━━━━━━━━  100%', result)
-        self.assertIn('Battery  ━━━━━━━━━···   75%', result)
+        self.assertIn('Memory     ············    0%', result)
+        self.assertIn('Disk       ━━━━━━━━━━━━  100%', result)
+        self.assertIn('Battery    ━━━━━━━━━···   75%', result)
 
     def test_readonly_cache_and_unknown_platform_degrade_gracefully(self):
         self.linux_tools()
@@ -384,6 +388,56 @@ class GreetingTests(RuntimeFixture):
         self.assertIn('OtherOS', other)
         self.assertNotIn('(unavailable)', other)
         self.assertFalse((self.tmp / 'forbidden.calls').exists())
+
+    @unittest.skipUnless(shutil.which('jq'), 'Tailscale output requires jq')
+    def test_full_network_uses_only_local_tailscale_node_and_caches_it(self):
+        self.linux_tools()
+        self.env['NO_COLOR'] = '1'
+        self.tool('tailscale', """
+            echo "$*" >> "$XDG_STATE_HOME.tailscale"
+            echo '{"BackendState":"Running","Self":{"Online":true,
+                   "DNSName":"laptop.example.ts.net.","TailscaleIPs":["fd7a::1","100.64.1.2"]},
+                   "Peer":{"other":{"TailscaleIPs":["100.64.1.3"]}}}'
+        """)
+        self.tool('iw', 'echo "  SSID: Home Office"')
+        wide = self.fish('set COLUMNS 90; fish_greeting full')
+        self.assertIn('Network    192.0.2.10  ·  eth0  ·  Home Office', wide)
+        self.assertIn('Tailscale  100.64.1.2  ·  laptop', wide)
+        for hidden in ('100.64.1.3', 'fd7a', 'example.ts.net'):
+            self.assertNotIn(hidden, wide)
+        narrow = self.fish('set COLUMNS 32; fish_greeting full')
+        for item in ('192.0.2.10', '100.64.1.2', 'Home Office', 'laptop'):
+            self.assertIn(item, narrow)
+        self.assertTrue(all(len(line) < 32 for line in narrow.splitlines()))
+        self.assertEqual((self.tmp / 'state.tailscale').read_text().splitlines(),
+                         ['status --json --peers=false'])
+
+    @unittest.skipUnless(shutil.which('jq'), 'Tailscale output requires jq')
+    def test_tailscale_omits_offline_ipv6_only_and_invalid_status(self):
+        self.linux_tools()
+        for reply in (
+            '{"BackendState":"Stopped","Self":{"Online":true,"TailscaleIPs":["100.64.1.2"]}}',
+            '{"BackendState":"Running","Self":{"Online":false,"TailscaleIPs":["100.64.1.2"]}}',
+            '{"BackendState":"Running","Self":{"Online":true,"TailscaleIPs":["fd7a::1"]}}',
+            'invalid',
+        ):
+            self.tool('tailscale', f"echo '{reply}'")
+            self.assertEqual(self.fish('__dotfiles_greeting_tailscale; true'), '')
+
+    def test_mac_network_hides_redacted_ssid_and_preserves_visible_names(self):
+        self.linux_tools()
+        self.tool('route', '[ "$*" = "-n get default" ] && echo "interface: en0"')
+        for ssid in ('<redacted>', 'Cafe Wi-Fi'):
+            self.tool('ipconfig', f"""
+                case "$1" in
+                    getifaddr) echo "192.0.2.20" ;;
+                    getsummary) echo "  SSID : {ssid}" ;;
+                esac
+            """)
+            expected = '192.0.2.20  ·  en0'
+            if ssid != '<redacted>':
+                expected += '  ·  ' + ssid
+            self.assertEqual(self.fish('__dotfiles_greeting_macos_network'), expected)
 
     def test_linux_network_handles_no_route_and_missing_ip_tool(self):
         self.linux_tools()

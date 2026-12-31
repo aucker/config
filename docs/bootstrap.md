@@ -181,8 +181,17 @@ Fish starts with a compact overview. It shows the host, OS, uptime, RAM,
 disk usage and available battery level as space permits. Narrow panes hide
 capacity figures first. The compact view skips network queries and diskutil.
 
-Run `fish_greeting full` for the kernel, interface, IP address and detailed
-metrics. Wide panes show usage bars for memory, disk and battery when
+Run `fish_greeting full` for the kernel, network details and resource usage.
+The Network row shows the default interface's local IPv4 address and name.
+Linux uses `ip` and, when installed, `iw` or `iwgetid` for the Wi-Fi name.
+macOS uses `ipconfig` and omits redacted names. WSL usually exposes a
+virtual Ethernet interface without the Windows host's Wi-Fi name.
+
+With `tailscale` and `jq` on PATH, the Tailscale row shows this machine's
+IPv4 address and short node name when connected. The greeting queries the
+local daemon with peers disabled and makes no public IP lookup.
+
+Wide panes show usage bars for memory, disk and battery when
 available. Narrow panes keep the numbers and wrap long values. The private
 ten-second cache under `${XDG_CACHE_HOME:-$HOME/.cache}/fish/` stores the
 measurements so each pane can choose its own layout and colors. A read-only

@@ -83,33 +83,42 @@ function __dotfiles_greeting_macos_cpu
     test -n "$cpu"; and echo $cpu; or echo "(unknown CPU)"
 end
 
-# --- Helper: network info (interface, SSID, IP) ---
-function __dotfiles_greeting_macos_network
-    # find default interface without DNS reverse lookup (-n)
-    set -l primary (route -n get default 2>/dev/null | awk '/interface:/{print $2; exit}')
-    if test -z "$primary"
-        printf "(offline)"
-        return
-    end
-
-    # get local IP
-    set -l ip (ipconfig getifaddr $primary 2>/dev/null)
-    test -z "$ip"; and set ip "(no IP)"
-
-    # query interface summary (filter out macOS privacy placeholder '<redacted>')
-    set -l summary (ipconfig getsummary $primary 2>/dev/null)
-    set -l iftype (printf "%s\n" $summary | awk -F ' : ' '/^  InterfaceType :/{print $2; exit}')
-    set -l ssid (printf "%s\n" $summary | awk -F ' : ' '/^  SSID :/{print $2; exit}')
-
-    if test -n "$ssid" -a "$ssid" != "<redacted>"
-        printf "%s — %s (%s)" $primary $ssid $ip
-    else if test "$iftype" = "WiFi"
-        printf "%s — Wi-Fi (%s)" $primary $ip
-    else
-        printf "%s (%s)" $primary $ip
+function __dotfiles_greeting_address --argument-names address interface ssid
+    test -n "$address"; or set address 'No IPv4'
+    printf '%s  ·  %s' "$address" "$interface"
+    if test -n "$ssid"; and test "$ssid" != '<redacted>'
+        printf '  ·  %s' "$ssid"
     end
 end
 
+function __dotfiles_greeting_macos_network
+    # Numeric routing avoids reverse DNS delays on VPNs.
+    set -l primary (route -n get default 2>/dev/null | awk '/interface:/{print $2; exit}')
+    if test -z "$primary"
+        printf '(offline)'
+        return
+    end
+    set -l address (ipconfig getifaddr "$primary" 2>/dev/null)
+    set -l ssid (ipconfig getsummary "$primary" 2>/dev/null | string match -rgm1 '^\s*SSID : (.+)$')
+    __dotfiles_greeting_address "$address" "$primary" "$ssid"
+end
+
+# Query only the local node, never peers or a public IP service.
+function __dotfiles_greeting_tailscale
+    command -q tailscale; and command -q jq; or return
+    set -l client tailscale
+    if command -q timeout
+        set -p client timeout 1
+    else if command -q gtimeout
+        set -p client gtimeout 1
+    end
+    command $client status --json --peers=false 2>/dev/null | command jq -r '
+        select(.BackendState == "Running" and .Self.Online == true)
+        | first((.Self.TailscaleIPs // .TailscaleIPs)[] | select(test("^[0-9]+([.][0-9]+){3}$"))) as $ip
+        | ((.Self.DNSName // "") | split(".")[0]) as $name
+        | [$ip, ($name // .Self.HostName)] | join("  ·  ")
+    ' 2>/dev/null
+end
 
 # Accept an optional file so the /proc parser can be checked offline.
 function __dotfiles_greeting_linux_memory
@@ -263,10 +272,13 @@ function __dotfiles_greeting_linux_network
         return
     end
     set -l address (command ip -o -4 addr show dev "$primary" scope global 2>/dev/null | command awk '{ split($4, address, "/"); print address[1]; exit }')
-    if test -z "$address"
-        set address '(no IP)'
+    set -l ssid
+    if command -q iw
+        set ssid (command iw dev "$primary" link 2>/dev/null | string match -rgm1 '^\s*SSID: (.+)$')
+    else if command -q iwgetid
+        set ssid (command iwgetid "$primary" -r 2>/dev/null)
     end
-    printf '%s (%s)' "$primary" "$address"
+    __dotfiles_greeting_address "$address" "$primary" "$ssid"
 end
 
 function __dotfiles_greeting_uptime
@@ -303,6 +315,10 @@ function __dotfiles_greeting_metrics
     printf 'Kernel\t%s\n' (uname -r)
     printf 'Uptime\t%s\n' (__dotfiles_greeting_uptime "$system")
     printf 'Network\t%s\n' (string replace -ra '[[:cntrl:]]' '' -- "$network")
+    set -l tailnet (__dotfiles_greeting_tailscale)
+    if test -n "$tailnet"
+        printf 'Tailscale\t%s\n' (string replace -ra '[[:cntrl:]]' '' -- "$tailnet")
+    end
     printf 'Memory\t%s\nDisk\t%s\nBattery\t%s\n' "$memory" "$disk" "$battery"
 end
 
@@ -380,10 +396,11 @@ function __dotfiles_greeting_full
         __dotfiles_greeting_wrap "$width" "$platform"
     end
 
-    set -l indent 9
+    set -l indent 11
+    test "$width" -lt 35; and set indent 10
     test "$width" -lt 26; and set indent 0
     set -l space (math "$width - $indent")
-    set -l resources 0
+    set -l previous system
     for row in (__dotfiles_greeting_cached_metrics "$system")
         set -l fields (string split -m1 \t -- "$row")
         set -l label "$fields[1]"
@@ -394,18 +411,36 @@ function __dotfiles_greeting_full
             case '(offline)'
                 set value Offline
         end
-        if contains -- "$label" Memory Disk Battery; and test "$resources" = 0
+        set -l group system
+        switch "$label"
+            case Network Tailscale
+                set group network
+            case Memory Disk Battery
+                set group resources
+        end
+        if test "$group" != "$previous"
             echo
-            set resources 1
+            set previous "$group"
         end
         if test "$indent" = 0
             printf '%s%s%s\n' "$muted" (string shorten -m "$width" -- "$label") "$reset"
         else
-            printf '%s%-9s%s' "$muted" "$label" "$reset"
+            printf '%s%-*s%s' "$muted" "$indent" "$label" "$reset"
         end
 
         set -l lines
-        if contains -- "$label" Memory Disk Battery
+        if test "$group" = network; and test (string length -V -- "$value") -gt "$space"
+            set -l parts (string split '  ·  ' -- "$value")
+            set -l tight (string join ' · ' -- $parts)
+            if test (string length -V -- "$tight") -le "$space"
+                set lines "$tight"
+            else
+                # Keep the address intact when the interface or node name wraps.
+                for part in $parts
+                    set -a lines (__dotfiles_greeting_wrap "$space" "$part")
+                end
+            end
+        else if test "$group" = resources
             # Memory and disk carry a capacity followed by (NN%). Battery may include the charging state.
             set -l parts (string match -rg '^(.*?) ?\(?([0-9]+)%\)?$' -- "$value")
             if set -q parts[2]
