@@ -3,12 +3,20 @@ function fish_prompt --description 'Write out the prompt'
     set -l duration $CMD_DURATION
     set_color brblack
     printf '[%s] ' (date "+%H:%M")
-    set_color blue
-    printf '%s' "$USER"
-    if test "$PWD" != "$HOME"
-        set_color brblack
-        echo -n ':'
-        set_color yellow
+
+    if fish_is_root_user
+        set_color --bold red
+        printf 'root@%s ' (prompt_hostname)
+    else if set -q SSH_CONNECTION; or set -q SSH_TTY
+        set_color --bold brmagenta
+        printf '@%s ' (prompt_hostname)
+    end
+    set_color normal
+
+    set_color yellow
+    if test "$PWD" = "$HOME"
+        printf '~'
+    else
         printf '%s' (path basename -- "$PWD")
     end
     set_color green

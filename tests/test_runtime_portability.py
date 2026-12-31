@@ -127,7 +127,10 @@ class FishConfigTests(RuntimeFixture):
         self.tool('date', 'echo 12:34')
         output = self.fish("""
             source "$argv[2]/functions/fish_prompt.fish"
-            set -g USER tester
+            cd "$HOME/bin"
+            set -e SSH_CONNECTION
+            set -e SSH_TTY
+            function fish_is_root_user; return 1; end
             function fish_git_prompt; echo ' (test)'; end
             function set_color; end
             set CMD_DURATION 2300
@@ -139,9 +142,42 @@ class FishConfigTests(RuntimeFixture):
             fish_prompt
         """, self.config)
         slow, fast = output.splitlines()
-        self.assertIn('[12:34] tester:', slow)
-        self.assertIn('(test) ✗ 1 2.3s |', slow)
-        self.assertTrue(fast.endswith('(test) | '))
+        self.assertEqual(slow, '[12:34] bin (test) ✗ 1 2.3s | ')
+        self.assertEqual(fast, '[12:34] bin (test) | ')
+
+    def test_prompt_identity_at_home(self):
+        self.tool('date', 'echo 12:34')
+        output = self.fish("""
+            source "$argv[2]/functions/fish_prompt.fish"
+            cd "$HOME"
+            set -e SSH_CONNECTION
+            set -e SSH_TTY
+            function fish_git_prompt; end
+            function prompt_hostname; echo server; end
+            function fish_is_root_user; return 1; end
+            function set_color
+                if test "$argv[1]" = --bold
+                    printf '<%s>' "$argv[2]"
+                end
+            end
+            fish_prompt; echo
+            set -g SSH_CONNECTION fixture
+            fish_prompt; echo
+            set -e SSH_CONNECTION
+            set -g SSH_TTY /dev/pts/1
+            fish_prompt; echo
+            function fish_is_root_user; return 0; end
+            fish_prompt; echo
+            set -e SSH_TTY
+            fish_prompt
+        """, self.config)
+        self.assertEqual(output.splitlines(), [
+            '[12:34] ~ | ',
+            '[12:34] <brmagenta>@server ~ | ',
+            '[12:34] <brmagenta>@server ~ | ',
+            '[12:34] <red>root@server ~ | ',
+            '[12:34] <red>root@server ~ | ',
+        ])
 
     def test_bindings_with_and_without_fzf(self):
         body = r"""
